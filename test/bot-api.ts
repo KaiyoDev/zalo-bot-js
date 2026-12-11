@@ -1,7 +1,7 @@
-import { Bot, ZaloBot, type EventMetadata, type Message } from "../src";
+import { Bot, ZaloBot, Chat, Message, type EventMetadata } from "../src";
 import type { JsonObject, RequestOptions } from "../src/types";
 import { BaseRequest, type RequestPayload } from "../src/request/BaseRequest";
-import { InvalidToken } from "../src/errors";
+import { InvalidToken, RetryAfter, ZaloError } from "../src/errors";
 
 class MockRequest extends BaseRequest {
   readonly readTimeout = 0;
@@ -136,6 +136,26 @@ class LifecycleRequest extends BaseRequest {
 
   protected async doRequest(): Promise<never> {
     throw new Error("LifecycleRequest.doRequest should not be called");
+  }
+}
+
+class ScriptedRequest extends BaseRequest {
+  readonly readTimeout = 0;
+  readonly statuses: number[] = [];
+
+  constructor(private readonly responses: Array<{ status: number; body: string }>) {
+    super();
+  }
+
+  async initialize(): Promise<void> {}
+
+  async shutdown(): Promise<void> {}
+
+  protected async doRequest(): Promise<{ status: number; body: string }> {
+    const index = Math.min(this.statuses.length, this.responses.length - 1);
+    const response = this.responses[index];
+    this.statuses.push(response.status);
+    return response;
   }
 }
 
@@ -752,6 +772,163 @@ async function main() {
 
   if (busyBot.getPollingState() !== "idle") {
     throw new Error(`Expected a restart after stopPolling() to settle back to idle, got ${busyBot.getPollingState()}`);
+  }
+
+  const quietLogger = {
+    error: () => {
+      // silence test output
+    },
+  };
+
+  const hookSuccessRequest = new ScriptedRequest([
+    { status: 200, body: JSON.stringify({ result: true }) },
+  ]);
+  const hookSuccessBot = new Bot("test-token", {
+    request: hookSuccessRequest,
+    pollingRequest: hookSuccessRequest,
+    logger: quietLogger,
+  });
+  let hookSuccess: boolean | undefined;
+  let hookSuccessError: unknown;
+  try {
+    hookSuccess = await hookSuccessBot.deleteWebhook({
+      requestOptions: {
+        hooks: {
+          afterResponse: () => {
+            throw new Error("hook boom");
+          },
+        },
+      },
+    });
+  } catch (error) {
+    hookSuccessError = error;
+  }
+  if (hookSuccessError) {
+    throw new Error(`Expected a throwing afterResponse hook to keep a 2xx response, got ${String(hookSuccessError)}`);
+  }
+  if (hookSuccess !== true) {
+    throw new Error("Expected the request to return its parsed result despite the throwing hook");
+  }
+
+  const hookFailureRequest = new ScriptedRequest([
+    {
+      status: 429,
+      body: JSON.stringify({ description: "flood control", parameters: { retry_after: 1 } }),
+    },
+  ]);
+  const hookFailureBot = new Bot("test-token", {
+    request: hookFailureRequest,
+    pollingRequest: hookFailureRequest,
+    logger: quietLogger,
+  });
+  let hookFailureError: unknown;
+  try {
+    await hookFailureBot.sendMessage("chat-1", "x", {
+      requestOptions: {
+        hooks: {
+          afterResponse: () => {
+            throw new Error("hook boom");
+          },
+        },
+      },
+    });
+  } catch (error) {
+    hookFailureError = error;
+  }
+  if (!(hookFailureError instanceof RetryAfter)) {
+    throw new Error(`Expected RetryAfter to survive a throwing hook, got ${String(hookFailureError)}`);
+  }
+
+  const retryAfterRequest = new ScriptedRequest([
+    {
+      status: 429,
+      body: JSON.stringify({ description: "flood control", parameters: { retry_after: 1 } }),
+    },
+    { status: 200, body: JSON.stringify({ result: true }) },
+  ]);
+  const retryAfterBot = new Bot("test-token", {
+    request: retryAfterRequest,
+    pollingRequest: retryAfterRequest,
+    logger: quietLogger,
+  });
+  const retryStartedAt = Date.now();
+  await retryAfterBot.deleteWebhook({
+    requestOptions: { retryPolicy: { maxAttempts: 2, baseDelayMs: 10, maxDelayMs: 20 } },
+  });
+  const retryWaitedMs = Date.now() - retryStartedAt;
+  if (retryWaitedMs < 700) {
+    throw new Error(`Expected the server retry_after of 1s to be honored, waited only ${retryWaitedMs}ms`);
+  }
+
+  const okFalseRequest = new ScriptedRequest([
+    { status: 200, body: JSON.stringify({ ok: false, description: "Rate limit exceeded", error_code: 426 }) },
+  ]);
+  const okFalseBot = new Bot("test-token", {
+    request: okFalseRequest,
+    pollingRequest: okFalseRequest,
+    logger: quietLogger,
+  });
+  let okFalseError: unknown;
+  try {
+    await okFalseBot.deleteWebhook();
+  } catch (error) {
+    okFalseError = error;
+  }
+  if (!(okFalseError instanceof ZaloError)) {
+    throw new Error(`Expected an ok:false envelope to raise a ZaloError, got ${String(okFalseError)}`);
+  }
+
+  const nestedCommandBot = new Bot("test-token", {
+    request,
+    pollingRequest,
+    logger: quietLogger,
+  });
+  let nestedCommandRuns = 0;
+  nestedCommandBot.command("nest", () => {
+    nestedCommandBot.command("nest", () => {
+      nestedCommandRuns += 1;
+    });
+  });
+  await nestedCommandBot.processUpdate({
+    update_id: 700,
+    message: {
+      message_id: "m-nest",
+      date: Date.now(),
+      message_type: "CHAT_MESSAGE",
+      text: "/nest",
+      chat: { id: "chat-1", type: "direct" },
+      from: { id: "user-1", display_name: "Demo User" },
+    },
+  });
+  if (nestedCommandRuns !== 0) {
+    throw new Error("A command registered during dispatch must not run on the same update");
+  }
+
+  const leakRequest = new LifecycleRequest(undefined);
+  const leakBot = new Bot("super-secret-token", {
+    request: leakRequest,
+    pollingRequest: leakRequest,
+    logger: quietLogger,
+  });
+  let leakError: Error | undefined;
+  try {
+    await leakBot.initialize();
+  } catch (error) {
+    leakError = error instanceof Error ? error : undefined;
+  }
+  if (leakError?.message.includes("super-secret-token")) {
+    throw new Error(`Token leaked into an error message: ${leakError.message}`);
+  }
+
+  const leakMessage = new Message({
+    bot: leakBot,
+    messageId: "m-leak",
+    date: new Date(),
+    chat: new Chat("chat-1", "direct"),
+    text: "hi",
+  });
+  if (JSON.stringify(leakMessage).includes("super-secret-token")) {
+    throw new Error("JSON.stringify(message) must not serialize the bot token");
   }
 }
 

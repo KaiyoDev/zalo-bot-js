@@ -264,7 +264,7 @@ export class Bot {
       // A failed handshake must not leave initialized transports behind.
       await Promise.all(transports.map((transport) => transport.shutdown()));
       if (error instanceof InvalidToken) {
-        throw new InvalidToken(t("error.rejectedToken", { token: this.config.token }));
+        throw new InvalidToken(t("error.rejectedToken"));
       }
       throw error;
     }
@@ -757,7 +757,7 @@ export class Bot {
     }
 
     if (normalizedUpdate.command) {
-      for (const listener of this.commandListeners) {
+      for (const listener of [...this.commandListeners]) {
         if (listener.command !== normalizedUpdate.command.name.toLowerCase()) {
           continue;
         }

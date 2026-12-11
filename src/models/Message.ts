@@ -35,7 +35,14 @@ export class Message {
   readonly raw?: JsonObject;
 
   constructor(init: MessageInit) {
-    this.bot = init.bot;
+    // Non-enumerable: the bot instance holds the token and the base URL, so a
+    // serialized Message must not carry it into logs or queue payloads.
+    Object.defineProperty(this, "bot", {
+      value: init.bot,
+      enumerable: false,
+      writable: false,
+      configurable: true,
+    });
     this.messageId = init.messageId;
     this.date = init.date;
     this.chat = init.chat;

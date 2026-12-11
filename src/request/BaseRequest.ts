@@ -48,6 +48,15 @@ export abstract class BaseRequest {
   ): Promise<JsonObject | JsonObject[] | boolean | undefined> {
     const response = await this.requestWrapper(url, "POST", data, options);
     const json = this.parseJsonPayload(response.body);
+
+    // Zalo can answer HTTP 200 with ok:false, for example on flood control.
+    // Returning undefined here makes the call look successful and empty.
+    if (json.ok === false) {
+      throw new ZaloError(
+        typeof json.description === "string" ? json.description : "Request was rejected by the server",
+      );
+    }
+
     return json.result as JsonObject | JsonObject[] | boolean | undefined;
   }
 
@@ -68,7 +77,7 @@ export abstract class BaseRequest {
         data: data as Record<string, unknown> | undefined,
         attempt,
       };
-      await options?.hooks?.beforeRequest?.(attemptContext);
+      await this.callBeforeRequestHook(options, attemptContext);
 
       let response: TransportResponse | undefined;
       let error: unknown;
@@ -102,7 +111,7 @@ export abstract class BaseRequest {
         throw error;
       }
 
-      await sleep(this.computeRetryDelayMs(attempt, retryPolicy), options?.signal);
+      await sleep(this.computeRetryDelayMs(attempt, retryPolicy, error), options?.signal);
       attempt += 1;
     }
 
@@ -165,7 +174,16 @@ export abstract class BaseRequest {
     return policy.retryOn.includes(kind);
   }
 
-  private computeRetryDelayMs(attempt: number, policy: Required<RetryPolicy>): number {
+  private computeRetryDelayMs(
+    attempt: number,
+    policy: Required<RetryPolicy>,
+    error: unknown,
+  ): number {
+    // The server knows better than our backoff curve how long flood control lasts.
+    if (error instanceof RetryAfter) {
+      return Math.max(0, error.retryAfter) * 1000;
+    }
+
     const base = policy.baseDelayMs * 2 ** Math.max(attempt - 1, 0);
     const bounded = Math.min(policy.maxDelayMs, base);
     if (policy.jitterRatio <= 0) {
@@ -177,11 +195,26 @@ export abstract class BaseRequest {
     return Math.floor(min + Math.random() * (max - min));
   }
 
+  private async callBeforeRequestHook(
+    options: RequestOptions | undefined,
+    context: RequestAttemptContext,
+  ): Promise<void> {
+    try {
+      await options?.hooks?.beforeRequest?.(context);
+    } catch {
+      // Hooks are observer code: a throwing hook must not change the request outcome.
+    }
+  }
+
   private async callAfterResponseHook(
     options: RequestOptions | undefined,
     context: RequestResponseContext,
   ): Promise<void> {
-    await options?.hooks?.afterResponse?.(context);
+    try {
+      await options?.hooks?.afterResponse?.(context);
+    } catch {
+      // Hooks are observer code: a throwing hook must not change the request outcome.
+    }
   }
 }
 
