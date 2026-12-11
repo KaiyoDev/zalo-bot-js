@@ -255,11 +255,14 @@ export class Bot {
       return;
     }
 
-    await Promise.all(this.request.map((transport) => transport.initialize()));
+    const transports = [...new Set(this.request)];
+    await Promise.all(transports.map((transport) => transport.initialize()));
 
     try {
       await this.getMe();
     } catch (error) {
+      // A failed handshake must not leave initialized transports behind.
+      await Promise.all(transports.map((transport) => transport.shutdown()));
       if (error instanceof InvalidToken) {
         throw new InvalidToken(t("error.rejectedToken", { token: this.config.token }));
       }
@@ -274,7 +277,7 @@ export class Bot {
       return;
     }
 
-    await Promise.all(this.request.map((transport) => transport.shutdown()));
+    await Promise.all([...new Set(this.request)].map((transport) => transport.shutdown()));
     this.initialized = false;
   }
 
@@ -688,6 +691,14 @@ export class Bot {
 
   async processUpdate(update: Update | JsonObject): Promise<void> {
     const normalizedUpdate = update instanceof Update ? update : Update.fromApi(update, this);
+
+    // Acknowledge the update before parsing it: an update we cannot turn into a
+    // message still advances the offset, otherwise the same payload is fetched
+    // and reported again forever.
+    if (normalizedUpdate && typeof normalizedUpdate.updateId === "number") {
+      this.nextUpdateOffset = normalizedUpdate.updateId + 1;
+    }
+
     if (!normalizedUpdate?.message) {
       if (!(update instanceof Update)) {
         await this.reportError(new Error("Unable to parse incoming update payload"), {
@@ -696,10 +707,6 @@ export class Bot {
         });
       }
       return;
-    }
-
-    if (typeof normalizedUpdate.updateId === "number") {
-      this.nextUpdateOffset = normalizedUpdate.updateId + 1;
     }
 
     const metadata: EventMetadata = {
@@ -774,6 +781,16 @@ export class Bot {
 
   startPolling(options: PollingOptions = {}): Promise<void> {
     if (this.pollingTask) {
+      // A run that is shutting down still holds the task slot; chain onto it so
+      // a restart after stopPolling() gets a fresh run instead of a dead one.
+      if (this.pollingState === "stopping") {
+        return this.pollingTask.then(() => this.startPolling(options));
+      }
+      if (Object.keys(options).length > 0) {
+        throw new Error(
+          "startPolling() is already running. Await the current task before starting again with new options.",
+        );
+      }
       return this.pollingTask;
     }
 

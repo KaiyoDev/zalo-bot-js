@@ -58,7 +58,7 @@ class HookRequest extends BaseRequest {
 
 class QueueRequest extends BaseRequest {
   readonly readTimeout = 0;
-  readonly requests: { endpoint: string; options?: RequestOptions }[] = [];
+  readonly requests: { endpoint: string; options?: RequestOptions; data?: RequestPayload }[] = [];
   private readonly queue = new Map<string, Array<JsonObject | JsonObject[] | boolean | undefined>>();
   private pendingResolver?: () => void;
 
@@ -76,11 +76,11 @@ class QueueRequest extends BaseRequest {
 
   async post(
     url: string,
-    _data?: RequestPayload,
+    data?: RequestPayload,
     options?: RequestOptions,
   ): Promise<JsonObject | JsonObject[] | boolean | undefined> {
     const endpoint = url.split("/").pop() ?? "";
-    this.requests.push({ endpoint, options });
+    this.requests.push({ endpoint, options, data });
 
     const signal = options?.signal;
 
@@ -110,6 +110,32 @@ class QueueRequest extends BaseRequest {
 
   protected async doRequest(): Promise<never> {
     throw new Error("QueueRequest.doRequest should not be called");
+  }
+}
+
+class LifecycleRequest extends BaseRequest {
+  readonly readTimeout = 0;
+  initializeCalls = 0;
+  shutdownCalls = 0;
+
+  constructor(private readonly getMeResponse: JsonObject | undefined) {
+    super();
+  }
+
+  async initialize(): Promise<void> {
+    this.initializeCalls += 1;
+  }
+
+  async shutdown(): Promise<void> {
+    this.shutdownCalls += 1;
+  }
+
+  async post(url: string): Promise<JsonObject | JsonObject[] | boolean | undefined> {
+    return url.endsWith("/getMe") ? this.getMeResponse : undefined;
+  }
+
+  protected async doRequest(): Promise<never> {
+    throw new Error("LifecycleRequest.doRequest should not be called");
   }
 }
 
@@ -626,6 +652,106 @@ async function main() {
 
   if (!pollingErrorKinds.some((kind) => kind.startsWith("listener_user_code:"))) {
     throw new Error(`Expected polling listener errors to be reported. Seen: ${pollingErrorKinds.join("|")}`);
+  }
+
+  const offsetRequest = new QueueRequest();
+  offsetRequest.enqueue("getMe", getMeResult);
+  offsetRequest.enqueue("getUpdates", [
+    {
+      update_id: 500,
+      message: {
+        message_id: "m-unparseable",
+        date: Date.now(),
+      },
+    },
+  ]);
+  const offsetBot = new Bot("test-token", {
+    request: offsetRequest,
+    pollingRequest: offsetRequest,
+    logger: {
+      error: () => {
+        // silence test output
+      },
+    },
+  });
+
+  const offsetTask = offsetBot.startPolling({ timeoutSeconds: 1, retryDelayMs: 1 });
+  await sleep(20);
+  offsetBot.stopPolling();
+  await offsetTask;
+
+  const offsetCalls = offsetRequest.requests.filter((entry) => entry.endpoint === "getUpdates");
+  if (offsetCalls.length < 2) {
+    throw new Error(
+      `Expected polling to keep going after an unparseable update, got ${offsetCalls.length} getUpdates call(s)`,
+    );
+  }
+  if (offsetCalls[1].data?.offset !== 501) {
+    throw new Error(
+      `Expected offset 501 after an unparseable update, got ${String(offsetCalls[1].data?.offset)}`,
+    );
+  }
+
+  const failingInitRequest = new LifecycleRequest(undefined);
+  const failingInitBot = new Bot("test-token", {
+    request: failingInitRequest,
+    pollingRequest: failingInitRequest,
+    logger: {
+      error: () => {
+        // silence test output
+      },
+    },
+  });
+
+  let initRejected = false;
+  try {
+    await failingInitBot.initialize();
+  } catch {
+    initRejected = true;
+  }
+  if (!initRejected) {
+    throw new Error("Expected initialize() to reject when getMe returns an invalid payload");
+  }
+  if (failingInitRequest.shutdownCalls !== 1) {
+    throw new Error(
+      `Expected transports to be released once after a failed initialize(), got ${failingInitRequest.shutdownCalls}`,
+    );
+  }
+
+  const busyRequest = new QueueRequest();
+  busyRequest.enqueue("getMe", getMeResult);
+  busyRequest.enqueue("getUpdates", []);
+  const busyBot = new Bot("test-token", {
+    request: busyRequest,
+    pollingRequest: busyRequest,
+    logger: {
+      error: () => {
+        // silence test output
+      },
+    },
+  });
+
+  const busyTask = busyBot.startPolling({ timeoutSeconds: 1, retryDelayMs: 1 });
+  let duplicateStartRejected = false;
+  try {
+    busyBot.startPolling({ onUpdate: () => {} });
+  } catch {
+    duplicateStartRejected = true;
+  }
+  if (!duplicateStartRejected) {
+    throw new Error("Expected startPolling() with new options to throw while polling is already running");
+  }
+
+  busyBot.stopPolling();
+  busyRequest.enqueue("getMe", getMeResult);
+  busyRequest.enqueue("getUpdates", []);
+  const restartTask = busyBot.startPolling({ timeoutSeconds: 1, retryDelayMs: 1 });
+  await sleep(20);
+  busyBot.stopPolling();
+  await Promise.all([busyTask, restartTask]);
+
+  if (busyBot.getPollingState() !== "idle") {
+    throw new Error(`Expected a restart after stopPolling() to settle back to idle, got ${busyBot.getPollingState()}`);
   }
 }
 
