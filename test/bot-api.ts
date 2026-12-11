@@ -1,4 +1,6 @@
-import { Bot, ZaloBot, Chat, Message, type EventMetadata } from "../src";
+import { getEventListeners } from "node:events";
+import { createServer } from "node:http";
+import { Bot, ZaloBot, Chat, FetchRequest, Message, type EventMetadata } from "../src";
 import type { JsonObject, RequestOptions } from "../src/types";
 import { BaseRequest, type RequestPayload } from "../src/request/BaseRequest";
 import { InvalidToken, RetryAfter, ZaloError } from "../src/errors";
@@ -157,6 +159,38 @@ class ScriptedRequest extends BaseRequest {
     this.statuses.push(response.status);
     return response;
   }
+}
+
+class ExposedFetchRequest extends FetchRequest {
+  run(url: string, options?: RequestOptions): Promise<{ status: number; body: string }> {
+    return this.doRequest(url, "POST", undefined, options);
+  }
+}
+
+async function startSlowServer(delayMs: number): Promise<{ url: string; close: () => Promise<void> }> {
+  const server = createServer((_request, response) => {
+    setTimeout(() => {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ ok: true, result: true }));
+    }, delayMs);
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  // Do not let a failing assertion leave this server holding the event loop open.
+  server.unref();
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Expected a TCP address for the local test server");
+  }
+
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
 }
 
 async function main() {
@@ -930,6 +964,31 @@ async function main() {
   if (JSON.stringify(leakMessage).includes("super-secret-token")) {
     throw new Error("JSON.stringify(message) must not serialize the bot token");
   }
+
+  const slowServer = await startSlowServer(80);
+  const exposedFetch = new ExposedFetchRequest();
+
+  let zeroTimeoutError: unknown;
+  try {
+    await exposedFetch.run(slowServer.url, { timeoutPolicy: { standardMs: 0 } });
+  } catch (error) {
+    zeroTimeoutError = error;
+  }
+  if (zeroTimeoutError) {
+    throw new Error(`Expected a zero timeout to mean no timeout, got ${String(zeroTimeoutError)}`);
+  }
+
+  const abortController = new AbortController();
+  await exposedFetch.run(slowServer.url, {
+    signal: abortController.signal,
+    timeoutPolicy: { standardMs: 2000 },
+  });
+  const leftoverListeners = getEventListeners(abortController.signal, "abort").length;
+  if (leftoverListeners !== 0) {
+    throw new Error(`Expected abort listeners to be removed after the request, found ${leftoverListeners}`);
+  }
+
+  await slowServer.close();
 }
 
 const watchdog = setTimeout(() => {

@@ -30,9 +30,13 @@ export class FetchRequest extends BaseRequest {
     options?: RequestOptions,
   ): Promise<TransportResponse> {
     const timeoutMs = this.resolveTimeout(options);
-    const timeoutController = new AbortController();
-    const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs);
-    const signal = mergeSignals(options?.signal, timeoutController.signal);
+    // A zero timeout means "wait as long as the server needs", not "abort now".
+    const timeoutController = timeoutMs > 0 ? new AbortController() : undefined;
+    const timeoutId =
+      timeoutController === undefined
+        ? undefined
+        : setTimeout(() => timeoutController.abort(), timeoutMs);
+    const merged = mergeSignals(options?.signal, timeoutController?.signal);
 
     try {
       const response = await fetch(url, {
@@ -42,7 +46,7 @@ export class FetchRequest extends BaseRequest {
           "User-Agent": "zalo-bot-js",
         },
         body: method === "POST" ? JSON.stringify(this.compactPayload(data)) : undefined,
-        signal,
+        signal: merged.signal,
       });
 
       return {
@@ -58,7 +62,10 @@ export class FetchRequest extends BaseRequest {
       }
       throw new NetworkError(`fetch.${error instanceof Error ? error.message : String(error)}`);
     } finally {
-      clearTimeout(timeoutId);
+      merged.cleanup();
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
     }
   }
 
@@ -72,12 +79,18 @@ export class FetchRequest extends BaseRequest {
         : profile === "long_poll"
           ? explicitPolicy?.longPollMs ?? configPolicy?.longPollMs
           : explicitPolicy?.standardMs ?? configPolicy?.standardMs;
+    if (profileTimeout === Number.POSITIVE_INFINITY) {
+      return 0;
+    }
     if (typeof profileTimeout === "number" && Number.isFinite(profileTimeout)) {
       return Math.max(profileTimeout, 0);
     }
 
     const readTimeoutSeconds = options?.readTimeout;
 
+    if (readTimeoutSeconds === Number.POSITIVE_INFINITY) {
+      return 0;
+    }
     if (typeof readTimeoutSeconds === "number" && Number.isFinite(readTimeoutSeconds)) {
       return Math.max(readTimeoutSeconds, 0) * 1000;
     }
@@ -96,26 +109,33 @@ export class FetchRequest extends BaseRequest {
   }
 }
 
-function mergeSignals(signalA?: AbortSignal, signalB?: AbortSignal): AbortSignal | undefined {
+function mergeSignals(
+  signalA?: AbortSignal,
+  signalB?: AbortSignal,
+): { signal: AbortSignal | undefined; cleanup: () => void } {
+  const noop = () => {};
   if (!signalA) {
-    return signalB;
+    return { signal: signalB, cleanup: noop };
   }
   if (!signalB) {
-    return signalA;
+    return { signal: signalA, cleanup: noop };
   }
   if (signalA.aborted || signalB.aborted) {
     const controller = new AbortController();
     controller.abort();
-    return controller.signal;
+    return { signal: controller.signal, cleanup: noop };
   }
 
   const controller = new AbortController();
-  const abort = () => {
-    controller.abort();
+  const detach = () => {
     signalA.removeEventListener("abort", abort);
     signalB.removeEventListener("abort", abort);
   };
+  const abort = () => {
+    controller.abort();
+    detach();
+  };
   signalA.addEventListener("abort", abort, { once: true });
   signalB.addEventListener("abort", abort, { once: true });
-  return controller.signal;
+  return { signal: controller.signal, cleanup: detach };
 }
