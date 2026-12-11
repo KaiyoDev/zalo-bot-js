@@ -82,21 +82,29 @@ class QueueRequest extends BaseRequest {
     const endpoint = url.split("/").pop() ?? "";
     this.requests.push({ endpoint, options });
 
-    if (options?.signal?.aborted) {
-      throw new Error("aborted");
-    }
+    const signal = options?.signal;
 
     while (true) {
+      if (signal?.aborted) {
+        throw new Error("aborted");
+      }
+
       const items = this.queue.get(endpoint);
       if (items && items.length > 0) {
         return items.shift();
       }
+
       await new Promise<void>((resolve) => {
-        this.pendingResolver = resolve;
+        const settle = () => {
+          signal?.removeEventListener("abort", settle);
+          if (this.pendingResolver === settle) {
+            this.pendingResolver = undefined;
+          }
+          resolve();
+        };
+        this.pendingResolver = settle;
+        signal?.addEventListener("abort", settle, { once: true });
       });
-      if (options?.signal?.aborted) {
-        throw new Error("aborted");
-      }
     }
   }
 
@@ -562,6 +570,7 @@ async function main() {
     throw new Error(`Expected request hooks to run on transport path, got events: ${hookEvents.join("|")}`);
   }
 
+  pollingQueueRequest.enqueue("getUpdates", []);
   const pollingTask = pollingBot.startPolling({
     timeoutSeconds: 30,
     retryDelayMs: 1,
@@ -606,6 +615,7 @@ async function main() {
       },
     },
   ]);
+  pollingQueueRequest.enqueue("getMe", getMeResult);
   const pollingTaskWithError = pollingBot.startPolling({
     timeoutSeconds: 1,
     retryDelayMs: 1,
@@ -617,14 +627,23 @@ async function main() {
   if (!pollingErrorKinds.some((kind) => kind.startsWith("listener_user_code:"))) {
     throw new Error(`Expected polling listener errors to be reported. Seen: ${pollingErrorKinds.join("|")}`);
   }
-
-  console.log("bot api ok");
 }
 
-void main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+const watchdog = setTimeout(() => {
+  console.error("bot-api test did not finish within 30s: a pending promise never resolved");
+  process.exit(1);
+}, 30_000);
+
+void main()
+  .then(() => {
+    clearTimeout(watchdog);
+    console.log("bot api ok");
+  })
+  .catch((error) => {
+    clearTimeout(watchdog);
+    console.error(error);
+    process.exitCode = 1;
+  });
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
