@@ -26,11 +26,7 @@ export class WebhookInfo {
       return undefined;
     }
 
-    return new WebhookInfo(
-      data.url,
-      typeof data.updated_at === "string" ? data.updated_at : undefined,
-      data,
-    );
+    return new WebhookInfo(data.url, timestampToString(data.updated_at), data);
   }
 }
 
@@ -83,16 +79,35 @@ export class TestWebhookResultModel {
   ) {}
 
   static fromApi(data?: JsonObject): TestWebhookResultModel | undefined {
-    if (!data || !data.result) {
+    if (!data) {
       return undefined;
     }
 
-    const result = data.result as JsonObject;
-    const ok = typeof data.ok === "boolean" ? data.ok : false;
+    // The transport hands over the unwrapped result, so accept a bare result
+    // object as well as the { result } envelope.
+    const envelope = data.result;
+    const result =
+      envelope && typeof envelope === "object" && !Array.isArray(envelope)
+        ? (envelope as JsonObject)
+        : data;
+
+    const ok = typeof result.ok === "boolean" ? result.ok : false;
     const url = typeof result.url === "string" ? result.url : "";
     const outcome = typeof result.outcome === "string" ? result.outcome : "";
     const hint = typeof result.hint === "string" ? result.hint : undefined;
 
     return new TestWebhookResultModel(ok, url, outcome, hint, data);
   }
+}
+
+function timestampToString(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+
+  return undefined;
 }

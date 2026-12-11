@@ -78,7 +78,7 @@ export class Message {
     }
 
     const timestamp = typeof data.date === "number" ? data.date : Date.now();
-    const fromUser = User.fromApi(asJsonObject(data.from));
+    const fromUser = User.fromApi(asJsonObject(data.from) ?? senderFromScalarId(data.from_id));
 
     return new Message({
       bot,
@@ -132,4 +132,16 @@ function asJsonObject(value: unknown): JsonObject | undefined {
   }
 
   return value as JsonObject;
+}
+
+function senderFromScalarId(value: unknown): JsonObject | undefined {
+  if (typeof value === "string" && value) {
+    return { id: value };
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return { id: String(value) };
+  }
+
+  return undefined;
 }

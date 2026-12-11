@@ -1,6 +1,15 @@
 import { getEventListeners } from "node:events";
 import { createServer } from "node:http";
-import { Bot, ZaloBot, Chat, FetchRequest, Message, type EventMetadata } from "../src";
+import {
+  Bot,
+  ZaloBot,
+  Chat,
+  FetchRequest,
+  Message,
+  Update,
+  WebhookInfo,
+  type EventMetadata,
+} from "../src";
 import type { JsonObject, RequestOptions } from "../src/types";
 import { BaseRequest, type RequestPayload } from "../src/request/BaseRequest";
 import { InvalidToken, RetryAfter, ZaloError } from "../src/errors";
@@ -989,6 +998,64 @@ async function main() {
   }
 
   await slowServer.close();
+
+  const webhookProbe = new HookRequest({
+    testWebhook: {
+      ok: true,
+      url: "https://example.com/webhook",
+      outcome: "webhook.ok",
+      hint: "Your endpoint responded successfully.",
+    },
+  });
+  const webhookProbeBot = new Bot("test-token", {
+    request: webhookProbe,
+    pollingRequest: webhookProbe,
+    logger: quietLogger,
+  });
+  const webhookProbeResult = await webhookProbeBot.testWebhook();
+  if (!webhookProbeResult?.ok || webhookProbeResult.outcome !== "webhook.ok") {
+    throw new Error(`Expected testWebhook to parse the result envelope, got ${JSON.stringify(webhookProbeResult)}`);
+  }
+
+  const webhookInfoParsed = WebhookInfo.fromApi({
+    url: "https://example.com/webhook",
+    updated_at: 1749538250568,
+  });
+  if (webhookInfoParsed?.updatedAt !== "1749538250568") {
+    throw new Error(`Expected updatedAt to be preserved, got ${String(webhookInfoParsed?.updatedAt)}`);
+  }
+
+  const eventNameUpdate = Update.fromApi({
+    event_name: "user_send_text",
+    message: {
+      message_id: "m-event",
+      date: Date.now(),
+      chat: { id: "chat-1", type: "GROUP" },
+      text: "hi",
+    },
+  });
+  if (eventNameUpdate?.eventName !== "user_send_text") {
+    throw new Error(`Expected event_name to be kept, got ${String(eventNameUpdate?.eventName)}`);
+  }
+
+  const chatFromType = Chat.fromApi({ id: "c-1", type: "GROUP" });
+  const chatFromChatType = Chat.fromApi({ id: "c-2", chat_type: "GROUP" });
+  if (chatFromType?.type !== "GROUP" || chatFromChatType?.type !== "GROUP") {
+    throw new Error(
+      `Expected both type and chat_type to be read, got ${String(chatFromType?.type)}/${String(chatFromChatType?.type)}`,
+    );
+  }
+
+  const messageFromScalarId = Message.fromApi({
+    message_id: "m-from",
+    date: Date.now(),
+    chat: { id: "chat-1" },
+    text: "hi",
+    from_id: 4290011223,
+  });
+  if (messageFromScalarId?.fromUser?.id !== "4290011223") {
+    throw new Error(`Expected from_id to become the sender, got ${String(messageFromScalarId?.fromUser?.id)}`);
+  }
 }
 
 const watchdog = setTimeout(() => {

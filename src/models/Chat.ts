@@ -8,14 +8,35 @@ export class Chat {
   ) {}
 
   static fromApi(data?: JsonObject): Chat | undefined {
-    if (!data || typeof data.id !== "string") {
+    if (!data) {
       return undefined;
     }
 
-    return new Chat(
-      data.id,
-      typeof data.chat_type === "string" ? data.chat_type : undefined,
-      data,
-    );
+    const id = readId(data.id);
+    if (!id) {
+      return undefined;
+    }
+
+    // Webhooks use chat_type, polling payloads use type.
+    const type =
+      typeof data.chat_type === "string"
+        ? data.chat_type
+        : typeof data.type === "string"
+          ? data.type
+          : undefined;
+
+    return new Chat(id, type, data);
   }
+}
+
+function readId(value: unknown): string | undefined {
+  if (typeof value === "string" && value) {
+    return value;
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+
+  return undefined;
 }

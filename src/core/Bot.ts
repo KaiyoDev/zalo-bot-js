@@ -985,7 +985,7 @@ export class Bot {
         typeof timestampValue === "number"
           ? new Date(timestampValue)
           : new Date(),
-      chat: new Chat(chatId, "direct"),
+      chat: new Chat(chatId, typeof data.chat_type === "string" ? data.chat_type : undefined),
       messageType: "CHAT_MESSAGE",
       text: typeof data.text === "string" ? data.text : undefined,
       sticker: typeof data.sticker === "string" ? data.sticker : undefined,

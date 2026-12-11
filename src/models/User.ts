@@ -12,12 +12,22 @@ export class User {
   ) {}
 
   static fromApi(data?: JsonObject): User | undefined {
-    if (!data || typeof data.id !== "string") {
+    if (!data) {
+      return undefined;
+    }
+
+    const id =
+      typeof data.id === "string" && data.id
+        ? data.id
+        : typeof data.id === "number" && Number.isFinite(data.id)
+          ? String(data.id)
+          : undefined;
+    if (!id) {
       return undefined;
     }
 
     return new User(
-      data.id,
+      id,
       typeof data.display_name === "string" ? data.display_name : undefined,
       typeof data.account_name === "string" ? data.account_name : undefined,
       typeof data.account_type === "string" ? data.account_type : undefined,

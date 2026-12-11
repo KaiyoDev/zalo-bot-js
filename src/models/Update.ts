@@ -24,6 +24,7 @@ export class Update {
     public readonly updateId?: number,
     public readonly message?: Message,
     public readonly raw?: JsonObject,
+    public readonly eventName?: string,
   ) {}
 
   get effectiveUser(): User | undefined {
@@ -72,26 +73,39 @@ export class Update {
       return undefined;
     }
 
-    // Handle new Zalo webhook format: { ok: true, result: { event_name, message } }
-    const rawData = data as Record<string, unknown>;
-    if (rawData.ok === true && rawData.result && typeof rawData.result === "object") {
-      const result = rawData.result as Record<string, unknown>;
-      const messageData = result.message as JsonObject | undefined;
-      if (messageData) {
-        return new Update(undefined, Message.fromApi(messageData, bot), data);
-      }
-    }
+    // Webhook payloads arrive as { ok, result: { event_name, message } }, but the
+    // transport already unwraps them, so both shapes are accepted here.
+    const envelope = (data as Record<string, unknown>).result;
+    const payload =
+      envelope && typeof envelope === "object" && !Array.isArray(envelope)
+        ? (envelope as JsonObject)
+        : data;
 
-    // Handle legacy polling format: { update_id, message }
-    const updateId =
-      typeof data.update_id === "number"
-        ? data.update_id
-        : typeof data.update_id === "string"
-          ? Number.parseInt(data.update_id, 10)
-          : undefined;
-
-    return new Update(updateId, Message.fromApi(asJsonObject(data.message), bot), data);
+    return new Update(
+      readUpdateId(payload) ?? readUpdateId(data),
+      Message.fromApi(asJsonObject(payload.message), bot),
+      data,
+      typeof payload.event_name === "string" ? payload.event_name : undefined,
+    );
   }
+}
+
+function readUpdateId(data?: JsonObject): number | undefined {
+  if (!data) {
+    return undefined;
+  }
+
+  const value = data.update_id;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isNaN(parsed) ? undefined : parsed;
+  }
+
+  return undefined;
 }
 
 function asJsonObject(value: unknown): JsonObject | undefined {
