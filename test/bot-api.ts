@@ -1,6 +1,7 @@
 import { getEventListeners } from "node:events";
 import { createServer } from "node:http";
 import {
+  ApiError,
   Bot,
   ZaloBot,
   Chat,
@@ -8,6 +9,7 @@ import {
   Message,
   Update,
   WebhookInfo,
+  filters,
   type EventMetadata,
 } from "../src";
 import type { JsonObject, RequestOptions } from "../src/types";
@@ -1055,6 +1057,119 @@ async function main() {
   });
   if (messageFromScalarId?.fromUser?.id !== "4290011223") {
     throw new Error(`Expected from_id to become the sender, got ${String(messageFromScalarId?.fromUser?.id)}`);
+  }
+
+  const allowedCapture = new QueueRequest();
+  allowedCapture.enqueue("getUpdates", []);
+  const allowedBot = new Bot("test-token", {
+    request: allowedCapture,
+    pollingRequest: allowedCapture,
+    logger: quietLogger,
+  });
+  await allowedBot.getUpdates({ allowedUpdates: ["message", "text"] });
+  const allowedSent = allowedCapture.requests[0]?.data?.allowed_updates;
+  if (!Array.isArray(allowedSent) || allowedSent.join("|") !== "message|text") {
+    throw new Error(`Expected allowed_updates to be sent as an array, got ${JSON.stringify(allowedSent)}`);
+  }
+
+  const timeoutPollRequest = new ScriptedRequest([
+    { status: 200, body: JSON.stringify({ ok: false, error_code: 408, description: "Request timeout" }) },
+  ]);
+  const timeoutPollBot = new Bot("test-token", {
+    request: timeoutPollRequest,
+    pollingRequest: timeoutPollRequest,
+    logger: quietLogger,
+  });
+  const idleUpdates = await timeoutPollBot.getUpdates();
+  if (idleUpdates.length !== 0) {
+    throw new Error(`Expected a 408 long-poll close to yield no updates, got ${idleUpdates.length}`);
+  }
+
+  const apiErrorRequest = new ScriptedRequest([
+    { status: 200, body: JSON.stringify({ ok: false, error_code: 426, description: "Rate limit exceeded" }) },
+  ]);
+  const apiErrorBot = new Bot("test-token", {
+    request: apiErrorRequest,
+    pollingRequest: apiErrorRequest,
+    logger: quietLogger,
+  });
+  let apiErrorCaught: unknown;
+  try {
+    await apiErrorBot.sendMessage("chat-1", "x");
+  } catch (error) {
+    apiErrorCaught = error;
+  }
+  if (!(apiErrorCaught instanceof ApiError) || apiErrorCaught.errorCode !== 426) {
+    throw new Error(`Expected an ApiError carrying errorCode 426, got ${String(apiErrorCaught)}`);
+  }
+
+  const richMessage = Message.fromApi({
+    message_id: "m-file",
+    date: 1750316131602,
+    message_type: "CHAT_FILE",
+    chat: { id: "c1", chat_type: "PRIVATE" },
+    from: { id: "u1", display_name: "Ted" },
+    file_url: "https://example.com/a.pdf",
+    file_name: "a.pdf",
+    file_size: 1234,
+    link_url: "https://example.com/page",
+    title: "Title",
+    description: "Desc",
+    thumbnail_url: "https://example.com/t.jpg",
+    sticker_url: "https://example.com/s.webp",
+  });
+  if (
+    richMessage?.fileUrl !== "https://example.com/a.pdf" ||
+    richMessage?.fileName !== "a.pdf" ||
+    richMessage?.fileSize !== 1234 ||
+    richMessage?.linkUrl !== "https://example.com/page" ||
+    richMessage?.title !== "Title" ||
+    richMessage?.description !== "Desc" ||
+    richMessage?.thumbnailUrl !== "https://example.com/t.jpg" ||
+    richMessage?.stickerUrl !== "https://example.com/s.webp"
+  ) {
+    throw new Error(
+      `Expected file and link fields to be parsed, got ${JSON.stringify({
+        fileUrl: richMessage?.fileUrl,
+        fileName: richMessage?.fileName,
+        fileSize: richMessage?.fileSize,
+        linkUrl: richMessage?.linkUrl,
+        title: richMessage?.title,
+        description: richMessage?.description,
+        thumbnailUrl: richMessage?.thumbnailUrl,
+        stickerUrl: richMessage?.stickerUrl,
+      })}`,
+    );
+  }
+
+  const sendFileCapture = new QueueRequest();
+  sendFileCapture.enqueue("sendFile", {
+    message_id: "m-sent-file",
+    date: Date.now(),
+    chat: { id: "chat-1", chat_type: "PRIVATE" },
+    file_url: "https://example.com/a.pdf",
+  });
+  const sendFileBot = new Bot("test-token", {
+    request: sendFileCapture,
+    pollingRequest: sendFileCapture,
+    logger: quietLogger,
+  });
+  const sentFile = await sendFileBot.sendFile("chat-1", "a.pdf", "caption", "https://example.com/a.pdf");
+  const sendFileData = sendFileCapture.requests[0]?.data;
+  if (sentFile.messageId !== "m-sent-file") {
+    throw new Error("sendFile should return the parsed message");
+  }
+  if (
+    sendFileData?.file_url !== "https://example.com/a.pdf" ||
+    sendFileData?.file_name !== "a.pdf" ||
+    sendFileData?.caption !== "caption"
+  ) {
+    throw new Error(`Expected sendFile to post file_url/file_name/caption, got ${JSON.stringify(sendFileData)}`);
+  }
+
+  const fileUpdate = richMessage ? new Update(undefined, richMessage) : undefined;
+  if (!fileUpdate || !filters.FILE(fileUpdate) || !filters.LINK(fileUpdate) || filters.VOICE(fileUpdate)) {
+    throw new Error("Expected FILE and LINK to match a file message, and VOICE not to");
   }
 }
 

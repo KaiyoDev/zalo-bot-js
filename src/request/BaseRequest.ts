@@ -1,4 +1,5 @@
 import {
+  ApiError,
   BadRequest,
   ChatMigrated,
   Conflict,
@@ -52,8 +53,15 @@ export abstract class BaseRequest {
     // Zalo can answer HTTP 200 with ok:false, for example on flood control.
     // Returning undefined here makes the call look successful and empty.
     if (json.ok === false) {
-      throw new ZaloError(
+      const errorCode = typeof json.error_code === "number" ? json.error_code : undefined;
+      // A long poll that closes with nothing in it answers ok:false, error_code 408.
+      if (errorCode === 408 && url.endsWith("/getUpdates")) {
+        return undefined;
+      }
+
+      throw new ApiError(
         typeof json.description === "string" ? json.description : "Request was rejected by the server",
+        errorCode,
       );
     }
 

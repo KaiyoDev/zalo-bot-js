@@ -11,8 +11,16 @@ export interface MessageInit {
   messageType?: string;
   text?: string;
   sticker?: string;
+  stickerUrl?: string;
   photoUrl?: string;
   voiceUrl?: string;
+  fileUrl?: string;
+  fileName?: string;
+  fileSize?: number;
+  linkUrl?: string;
+  title?: string;
+  description?: string;
+  thumbnailUrl?: string;
   caption?: string;
   fromUser?: User;
   admin?: boolean;
@@ -27,8 +35,16 @@ export class Message {
   readonly messageType: string;
   readonly text?: string;
   readonly sticker?: string;
+  readonly stickerUrl?: string;
   readonly photoUrl?: string;
   readonly voiceUrl?: string;
+  readonly fileUrl?: string;
+  readonly fileName?: string;
+  readonly fileSize?: number;
+  readonly linkUrl?: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly thumbnailUrl?: string;
   readonly caption?: string;
   readonly fromUser?: User;
   readonly admin: boolean;
@@ -49,8 +65,16 @@ export class Message {
     this.messageType = init.messageType ?? "CHAT_MESSAGE";
     this.text = init.text;
     this.sticker = init.sticker;
+    this.stickerUrl = init.stickerUrl;
     this.photoUrl = init.photoUrl;
     this.voiceUrl = init.voiceUrl;
+    this.fileUrl = init.fileUrl;
+    this.fileName = init.fileName;
+    this.fileSize = init.fileSize;
+    this.linkUrl = init.linkUrl;
+    this.title = init.title;
+    this.description = init.description;
+    this.thumbnailUrl = init.thumbnailUrl;
     this.caption = init.caption;
     this.fromUser = init.fromUser;
     this.admin = init.admin ?? false;
@@ -88,8 +112,16 @@ export class Message {
       messageType: typeof data.message_type === "string" ? data.message_type : undefined,
       text: typeof data.text === "string" ? data.text : undefined,
       sticker: typeof data.sticker === "string" ? data.sticker : undefined,
+      stickerUrl: typeof data.sticker_url === "string" ? data.sticker_url : undefined,
       photoUrl: typeof data.photo_url === "string" ? data.photo_url : undefined,
       voiceUrl: typeof data.voice_url === "string" ? data.voice_url : undefined,
+      fileUrl: typeof data.file_url === "string" ? data.file_url : undefined,
+      fileName: typeof data.file_name === "string" ? data.file_name : undefined,
+      fileSize: typeof data.file_size === "number" ? data.file_size : undefined,
+      linkUrl: typeof data.link_url === "string" ? data.link_url : undefined,
+      title: typeof data.title === "string" ? data.title : undefined,
+      description: typeof data.description === "string" ? data.description : undefined,
+      thumbnailUrl: typeof data.thumbnail_url === "string" ? data.thumbnail_url : undefined,
       caption: typeof data.caption === "string" ? data.caption : undefined,
       fromUser,
       admin: bot?.isAdmin(fromUser?.id),
@@ -115,6 +147,10 @@ export class Message {
 
   replyVoice(voiceUrl: string): Promise<Message> {
     return this.requireBot().sendVoice(this.chat.id, voiceUrl);
+  }
+
+  replyFile(fileName: string, fileUrl: string, caption = ""): Promise<Message> {
+    return this.requireBot().sendFile(this.chat.id, fileName, caption, fileUrl);
   }
 
   private requireBot(): Bot {

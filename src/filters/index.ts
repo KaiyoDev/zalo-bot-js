@@ -19,5 +19,8 @@ export const filters = {
   COMMAND: createFilter((update) => Boolean(update.command)),
   PHOTO: createFilter((update) => Boolean(update.message?.photoUrl)),
   STICKER: createFilter((update) => Boolean(update.message?.sticker)),
+  VOICE: createFilter((update) => Boolean(update.message?.voiceUrl)),
+  FILE: createFilter((update) => Boolean(update.message?.fileUrl)),
+  LINK: createFilter((update) => Boolean(update.message?.linkUrl)),
   ALL: createFilter(() => true),
 };

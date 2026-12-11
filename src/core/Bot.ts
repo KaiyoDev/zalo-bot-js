@@ -311,7 +311,7 @@ export class Bot {
         timeout: params.timeout,
         offset: params.offset,
         limit: params.limit,
-        allowed_updates: params.allowedUpdates?.join(","),
+        allowed_updates: params.allowedUpdates,
       },
       {
         ...options,
@@ -332,9 +332,25 @@ export class Bot {
     return this.sendMessageLike("sendMessage", {
       chat_id: chatId,
       text,
-      reply_to_message_id: options?.reply_to_message_id,
+      reply_to_message_id: options?.reply_to_message_id || undefined,
       parse_mode: options?.parse_mode,
       text_styles: options?.text_styles,
+    }, options?.requestOptions);
+  }
+
+  async sendFile(
+    chatId: string,
+    fileName: string,
+    caption: string,
+    fileUrl: string,
+    options?: SendMessageOptions,
+  ): Promise<Message> {
+    return this.sendMessageLike("sendFile", {
+      chat_id: chatId,
+      file_name: fileName,
+      caption,
+      file_url: fileUrl,
+      reply_to_message_id: options?.reply_to_message_id || undefined,
     }, options?.requestOptions);
   }
 

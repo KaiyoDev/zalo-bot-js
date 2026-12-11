@@ -43,3 +43,12 @@ export class RetryAfter extends ZaloError {
 }
 
 export class Conflict extends ZaloError {}
+
+export class ApiError extends ZaloError {
+  constructor(
+    message: string,
+    public readonly errorCode?: number,
+  ) {
+    super(message);
+  }
+}

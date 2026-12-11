@@ -1,5 +1,6 @@
 export { BASE_URL, ChatAction } from "./constants";
 export {
+  ApiError,
   BadRequest,
   ChatMigrated,
   Conflict,

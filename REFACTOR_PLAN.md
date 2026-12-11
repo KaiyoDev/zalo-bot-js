@@ -137,7 +137,28 @@ Mỗi lỗi một commit + một test. Thứ tự theo mức nguy hiểm: B2, B3
 
 ---
 
-## 4. Ba quyết định còn mở
+## 4b. Đối chiếu với bản Python chính chủ (`python_zalo_bot-0.2.0`)
+
+Đã đọc toàn bộ client Python của chủ API và so từng field.
+
+**Khớp sẵn, không cần sửa:** `BASE_URL` (`https://bot-api.zapps.me`), cách ghép `baseUrl/bot<token>`, đơn vị `date` (milis), `message_type` mặc định `CHAT_MESSAGE`, tên field `photo_url`/`voice_url`/`sticker`/`caption`/`from`, tên tham số `chat_id`/`text`/`parse_mode`/`text_styles`/`reply_to_message_id`/`allowed_updates`/`offset`/`limit`/`timeout`, mapping 400/401/403/404/409, timeout đọc mặc định 5 s, poll 30 s, backoff 1 s, `getUpdates` cộng 5 s vào read timeout, rẽ nhánh transport riêng cho `getUpdates`. Bản Python **cũng** map 404 → `InvalidToken`, nên Q1 bên dưới coi như đã có đáp án: giữ nguyên.
+
+**Đã sửa theo bản Python:**
+- `allowed_updates` phải là **mảng JSON**, không phải chuỗi CSV.
+- `ok:false` + `error_code 408` trên `getUpdates` là long-poll rỗng, không phải lỗi.
+- `ok:false` giờ ném `ApiError` có `errorCode`.
+- `Message` đọc thêm `sticker_url`, `file_url`, `file_name`, `file_size`, `link_url`, `title`, `description`, `thumbnail_url`.
+- Thêm `sendFile` và `Message.replyFile` (endpoint có trong bản Python, mình thiếu).
+- Thêm `filters.VOICE`, `filters.FILE`, `filters.LINK`.
+- `reply_to_message_id` rỗng không còn được gửi.
+
+**Rủi ro còn lại — cần chủ dự án xác nhận:** 13 endpoint trong `Bot.ts` **không tồn tại** trong client của chủ API: `editMessageText`, `deleteMessage`, `pinMessage`, `unpinMessage`, `banChatMember`, `unbanChatMember`, `promoteChatAdmin`, `demoteChatAdmin`, `setChatKeyboard`, `deleteChatKeyboard`, `uploadFile`, `getFileInfo`, `getFileDownloadUrl`. Khoảng 180 dòng chưa có nguồn xác nhận. Nếu sai đường dẫn hoặc param, chúng chỉ lỗi lúc chạy.
+
+**Khác biệt cố ý (giữ, không sửa theo Python):** bản Python không ack offset, không có `update_id`, không có `stop()` cho polling, handler ném lỗi là chết cả bot, `run_polling()` không dừng được. Bản TS làm đúng hơn ở các điểm này.
+
+---
+
+## 5. Ba quyết định còn mở
 
 | # | Vấn đề | Phương án | Khuyến nghị |
 |---|---|---|---|
