@@ -33,7 +33,7 @@ Secret là **bắt buộc**. API đánh dấu `secret_token` là bắt buộc v�
 | --- | --- | --- | --- |
 | `url` | `string` | Có | URL public HTTPS để nhận webhook |
 | `secretToken` | `string` | Có | Secret key (8–256 ký tự) gửi trong header `X-Bot-Api-Secret-Token` |
-| `options` | `WebhookOptions` | Không | Tùy chọn: `dropPendingUpdates`, `requestOptions` |
+| `options` | `WebhookOptions` | Không | Chỉ `requestOptions`. `dropPendingUpdates` được nhận để tương thích nhưng không được gửi, vì API không có tham số này |
 
 > ⚠️ URL phải có thể truy cập được từ internet công khai. Các địa chỉ như `localhost`, `127.0.0.1`, IP nội bộ (`192.168.x.x`, `10.x.x.x`) sẽ bị từ chối. Nếu đang phát triển local, hãy dùng tunnel như ngrok hoặc Cloudflare Tunnel.
 

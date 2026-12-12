@@ -110,7 +110,7 @@ server.listen(3000);
 
 ## Practical notes
 
-- updates without `message` are ignored
+- an update with `event_name` but no `message` (for example `message.unsupported.received`) is a real event: listeners do not fire for it, but it reaches [onUpdate](./on-update.md); only a payload that cannot be read is reported as `payload_parse`
 - if you use `startPolling()`, the SDK calls `processUpdate()` internally
 - always verify the `X-Bot-Api-Secret-Token` header before processing
 - the SDK accepts both the bare webhook body and the `{ ok, result }` envelope

@@ -33,6 +33,7 @@ If you are just getting started, read [Getting started](./getting-started.md) fi
 
 - [on](./on.md)
 - [onText](./on-text.md)
+- [onUpdate](./on-update.md)
 - [processUpdate](./process-update.md)
 
 ## `Message` helper group

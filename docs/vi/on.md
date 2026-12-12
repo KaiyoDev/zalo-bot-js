@@ -16,6 +16,9 @@ on(event: BotEvent, callback: BotEventCallback): this
 - `text`
 - `photo`
 - `sticker`
+- `voice`
+- `file`
+- `link`
 - `command`
 
 ## Callback nhận gì

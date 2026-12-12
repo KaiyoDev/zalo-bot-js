@@ -16,7 +16,8 @@
   "files": [
     "dist",
     "README.md",
-    "READMEvi.md"
+    "READMEvi.md",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=18"

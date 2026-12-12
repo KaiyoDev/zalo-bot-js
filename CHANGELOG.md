@@ -1,0 +1,61 @@
+# Changelog
+
+Notable changes to `zalo-bot-js`, newest first. Each entry is written for someone
+who upgrades from the previous release, so it describes what your code or your logs
+can observe. The project follows [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+### Added
+
+- `bot.onUpdate()` and `bot.offUpdate()`. The callback receives every parsed update before dispatch, in both polling and webhook mode. It is the only way to observe an event that carries no message, such as `message.unsupported.received`.
+- `bot.on("file")` and `bot.on("link")` now fire. `Update.eventTypes` derives them from `fileUrl` and `linkUrl`, and `filters` gains `VOICE`, `FILE` and `LINK` to match.
+- `sendFile()` and `message.replyFile()`, for the documented `sendFile` endpoint.
+- Local file uploads. `sendPhoto`, `sendVoice` and `sendFile` also accept `{ data: Uint8Array, filename, contentType? }` and post it as `multipart/form-data`; a URL still goes in `photo`, `voice_url` or `file_url`.
+- `createWebhookHandler()`, `verifyWebhookSecret()`, `readWebhookBody()` and `WEBHOOK_SECRET_HEADER`: a webhook endpoint in one call. The handler answers 403 on a bad secret, 404 on a wrong path or a non-POST, 400 on a JSON body that is not an object, 413 above `maxBodyBytes` and 500 when processing throws.
+- `update.eventName` exposes the `event_name` Zalo sent, for example `message.text.received`.
+- `Message` parses `sticker_url`, `file_url`, `file_name`, `file_size`, `link_url`, `title`, `description` and `thumbnail_url`.
+- `updatedAtMs` on `WebhookInfo` and on the `setWebhook` result, so a timestamp can be compared without knowing which model produced it.
+- `ApiError.errorCode` carries the `error_code` from the response body.
+- `ChatAction.UPLOAD_PHOTO`, and `SetWebhookOptions` is exported so the options form of `setWebhook` is discoverable.
+- `onceText()` and `offCommand()`, so a text listener can fire once and a command listener can be removed by name and callback.
+- `adminId` in the bot config, so two bots in one process can have different admins. `ZALO_BOT_ADMIN_ID` remains the fallback and is read once at construction.
+- `ApplicationBuilder.addHandler()`, `addCommand()` and `addMessage()`, so routing can be declared before `build()`, plus `Application.initialize()` and `Application.shutdown()` so a webhook host does not have to reach into `app.bot`.
+- `MessageInit`, `RequestPayload`, `TransportResponse`, `FetchRequestConfig`, `DEFAULT_POLL_TIMEOUT_SECONDS` and `DEFAULT_RETRY_DELAY_MS` are exported, so extending `BaseRequest` no longer needs a deep import.
+
+### Fixed
+
+- A failure reported as HTTP 200 with `ok: false` threw nothing and resolved to `undefined`, so a rate-limited or rejected call looked like a success with an empty result. It now throws.
+- `getUpdates()` without an explicit timeout aborted after 5 seconds; it now waits for the documented 30-second default, plus 5 seconds of slack.
+- A long poll that closes empty (`error_code` 408 on `getUpdates`) was logged as a fault on every idle cycle. It is now an empty result.
+- `allowed_updates` was sent as a comma-separated string; it is now a JSON array, as the API expects.
+- Webhook and message models read field names the transport never produced, so the parsed value was silently `undefined`: `testWebhook()` returned `undefined`, `WebhookInfo.updatedAt` was empty, `Update.eventName` was missing, `Chat.type` ignored `chat_type`, and a message with a numeric `from.id` lost its sender.
+- Loose strings were read as webhook timestamps: `" "` became epoch 0 and a padded number became the year 123. Only plain digits and a `YYYY-MM-DD` shape are accepted now.
+- In a group, `/start@BotName` kept the mention in the command name, so `command("start")` never fired.
+- `setWebhook(url, options, moreOptions)` dropped its third argument.
+- `sendPhoto` sent an empty `caption`.
+- A `RetryAfter` waited the exponential backoff instead of the `retry_after` the server asked for.
+- A throwing `beforeRequest` or `afterResponse` hook could replace a successful response or hide the real error. Hooks are now isolated from the outcome.
+- Command listeners are snapshotted per dispatch, so a command registered inside a handler no longer runs on the same update.
+- A timeout of `0` or `Infinity` aborted the request immediately; it now means no timeout. Abort listeners are detached when a request settles, so polling no longer accumulates two of them per request.
+- A failed `initialize()` left its transports open. They are now shut down, and a transport passed for both slots is initialized and shut down once.
+- An update that cannot be turned into a message no longer blocks the offset; it is acknowledged, so the same payload is not fetched and reported again.
+- An event with an `event_name` but no message was reported as a parse failure. It is a valid event and is no longer reported as `payload_parse`.
+- `InvalidToken` no longer embeds the token in its message.
+- `import { Bot } from "zalo-bot-js"` threw `ERR_PACKAGE_PATH_NOT_EXPORTED` for ESM consumers. The package now declares an `import` condition and exports `./package.json`.
+- A handler that threw rejected out of `Application.processUpdate()`. Handler errors are now reported through the bot's `onError` chain, and a throwing `checkUpdate()` no longer aborts dispatch.
+- `Application.runPolling()` overwrote the caller's `onUpdate` option instead of chaining it, so one of the two never ran. The hook and the registered handlers both run now.
+
+### Changed
+
+- Error mapping is driven by the `error_code` in the body, not by the HTTP status line: 400 becomes `BadRequest`, 401 `InvalidToken`, 404 `BadRequest`, 408 `TimedOut`, 403 and 503 `NetworkError`, and any other code becomes `ApiError` with `errorCode` set. A `426` flood-control rejection now arrives as `ApiError` with `errorCode: 426`. `Forbidden` is still exported but never thrown: an HTTP 403 is a `NetworkError`, as the API documents it.
+- Endpoints that answer `{ ok: true }` with no result return `true` on success: `sendChatAction`, `deleteWebhook`, `deleteMessage`, `pinMessage`, `unpinMessage`, `banChatMember`, `unbanChatMember`, `promoteChatAdmin`, `demoteChatAdmin`, `setChatKeyboard` and `deleteChatKeyboard`. They used to return `false`, because `Boolean(undefined)` is false even when the call worked.
+- `setWebhook` requires a secret of 8 to 256 characters and throws before sending when it is missing or the wrong length. Both forms work: `setWebhook(url, secretToken, options?)` and `setWebhook(url, { secretToken, ...options })`. `createWebhookHandler()` applies the same rule, and the `setWebHook` alias no longer sends `""` when no secret is given.
+- `drop_pending_updates` is still accepted in the options of `setWebhook` and `deleteWebhook`, but it is never sent: neither endpoint forwards it, so the option has no effect. `deleteWebhook` sends an empty body.
+- `JSON.stringify(message)` no longer includes `bot`. `message.bot` is non-enumerable, so a serialized message cannot carry the token into logs or queue payloads.
+- The `Message` synthesized when a send answers without one keeps `caption`, `file_name`, `file_size`, `sticker_url`, `voice_url` and the returned `message_type` instead of hardcoding `CHAT_MESSAGE`. Its `chat.type` stays `"direct"`, the value 0.2.3 always returned, unless the outgoing call itself carried a `chat_type`.
+- `text_styles` is not sent when `parse_mode` is set, because the API ignores it then.
+- `uploadFile`, `getFileInfo` and `getFileDownloadUrl` are marked `@deprecated`. Neither the official documentation nor Zalo's reference client defines them, and no documented response returns a `file_id`, so they cannot be driven from a real payload. They are kept so existing code still compiles.
+- `startPolling()` while a run is already active throws when you pass options, instead of silently ignoring them; calling it again with no options returns the running task. A restart chained onto a stopping run gets a fresh run.
+- Error and log messages point at `bot.zapps.me` instead of `bot.zapps.vn`.
+- `BASE_URL` is unchanged: `https://bot-api.zapps.me`. It was compared with the host the official documentation uses on every endpoint (`bot-api.zaloplatforms.com`) and both answered identically, so no base URL setting changes.

@@ -11,8 +11,9 @@
 - A `Bot` client for the Zalo Bot API — zero runtime dependencies
 - Event-based message handling with `on()` and `onText()`
 - Built-in long polling runtime with `startPolling()`
-- Webhook integration through `processUpdate()` and `setWebhook()`
-- Sending APIs: `sendMessage()`, `sendPhoto()`, `sendSticker()`, `sendChatAction()`
+- Webhook integration through `processUpdate()`, `setWebhook()`, and `createWebhookHandler()` for the endpoint itself
+- Sending APIs: `sendMessage()`, `sendPhoto()`, `sendSticker()`, `sendVoice()`, `sendFile()`, `sendChatAction()`
+- Local file uploads for photo, voice and file, over `multipart/form-data`
 - Sequential multi-photo helper `sendPhotos()` with indexed captions
 - Handler-based APIs with `ApplicationBuilder`, `Application`, `CommandHandler`, `MessageHandler`, and composable `filters`
 - Full retry policy, timeout profiles, and request hooks on the HTTP transport layer
@@ -129,19 +130,35 @@ There is **no built-in `/setadmin` or `/id` command**. Set `ZALO_BOT_ADMIN_ID` i
 
 ### Sending
 
+These are the sending endpoints Zalo documents:
+
 - `sendMessage(chatId, text, opts?)`
 - `sendPhoto(chatId, caption, url, opts?)`
-- `sendPhotos(chatId, urls[], caption?, opts?)` — sequential fallback with `[N/M]` labels
+- `sendPhotos(chatId, urls[], caption?, opts?)` — SDK helper, not an endpoint: one `sendPhoto` call per URL with an `[N/M]` caption
 - `sendSticker(chatId, stickerId, opts?)`
-- `sendVoice(chatId, voiceUrl, opts?)` — 1-on-1 only, `.aac` format
-- `sendChatAction(chatId, "typing")`
+- `sendVoice(chatId, voiceUrl, opts?)` — `.aac` only, up to 16 MB, in 1-on-1 chats and groups
+- `sendFile(chatId, fileUrl, fileName?, caption?, opts?)`
+- `sendChatAction(chatId, "typing")` — `typing` or `upload_photo`
+
+`sendPhoto`, `sendVoice` and `sendFile` also take a local file as `{ data: Uint8Array, filename, contentType? }` and post it as `multipart/form-data`.
+
+### Experimental / not in the official API
+
+Zalo documents twelve endpoints: `getMe`, `getUpdates`, `setWebhook`, `deleteWebhook`, `getWebhookInfo`, `testWebhook`, `sendMessage`, `sendPhoto`, `sendSticker`, `sendVoice`, `sendFile`, `sendChatAction`. The calls below are not among them.
+
+Keep them but treat them as unverified: the official documentation does not describe them, Zalo's reference client does not define them, and nothing in this repository has confirmed that these names, parameters or responses exist on the live API. A call posts to the endpoint of the same name; for the ones that return `boolean`, a completed request is reported as success.
+
 - `editMessageText(chatId, messageId, text)`
 - `deleteMessage(chatId, messageId)`
 - `pinMessage(chatId, messageId)` / `unpinMessage(chatId, messageId)`
 - `banChatMember(chatId, userId)` / `unbanChatMember(chatId, userId)`
 - `promoteChatAdmin(chatId, userId)` / `demoteChatAdmin(chatId, userId)`
 - `setChatKeyboard(chatId, keyboardJson)` / `deleteChatKeyboard(chatId)`
-- `uploadFile(fileUrl)` / `getFileInfo(fileId)` / `getFileDownloadUrl(fileId)`
+- `uploadFile(fileUrl)` / `getFileInfo(fileId)` / `getFileDownloadUrl(fileId)` — marked `@deprecated` in the source, kept so existing code still compiles
+
+### Undocumented field: `reply_to_message_id`
+
+`reply_to_message_id` is not in the official documentation. `sendMessage` documents `chat_id`, `text`, `parse_mode` and `text_styles`; `sendPhoto` documents `chat_id`, `photo` and `caption`. Zalo's reference client still sends it, so the SDK keeps the option and forwards it when you set it. Nothing guarantees the API acts on it.
 
 ### Webhook
 
@@ -152,10 +169,11 @@ There is **no built-in `/setadmin` or `/id` command**. Set `ZALO_BOT_ADMIN_ID` i
 
 ### Event listeners
 
-- `bot.on("message" | "text" | "photo" | "sticker" | "command", callback)`
+- `bot.on("message" | "text" | "photo" | "sticker" | "voice" | "file" | "link" | "command", callback)`
 - `bot.once(...)` / `bot.off(...)`
 - `bot.onText(regexp, callback)` / `bot.offText(regexp, callback)`
 - `bot.command("/name", callback)` — case-insensitive, trims leading `/`
+- `bot.onUpdate(callback)` / `bot.offUpdate(callback)` — every parsed update before dispatch, including events that carry no message
 - `bot.onError(handler)` — catches polling fetch errors and listener exceptions
 
 ### Message helpers
@@ -164,6 +182,8 @@ There is **no built-in `/setadmin` or `/id` command**. Set `ZALO_BOT_ADMIN_ID` i
 - `message.replyPhoto(photoUrl, caption?)`
 - `message.replySticker(stickerId)`
 - `message.replyAction(action)`
+- `message.replyVoice(voiceUrl)`
+- `message.replyFile(fileUrl, fileName?, caption?)`
 
 ### Handler-based API
 
@@ -171,7 +191,7 @@ There is **no built-in `/setadmin` or `/id` command**. Set `ZALO_BOT_ADMIN_ID` i
 - `Application` — collects `Handler[]` and runs them on each update (first-match wins)
 - `CommandHandler(name, callback)` — routes by parsed command name
 - `MessageHandler(filter, callback)` — routes by composable filter predicate
-- `filters` — `TEXT`, `COMMAND`, `PHOTO`, `STICKER`, `ALL` with `.and()`, `.or()`, `.not()` chaining
+- `filters` — `TEXT`, `COMMAND`, `PHOTO`, `STICKER`, `VOICE`, `FILE`, `LINK`, `ALL` with `.and()`, `.or()`, `.not()` chaining
 - `CallbackContext` — exposes `bot`, `args`, and `command` inside handler callbacks
 
 The handler/filter API shares the same command parser as `bot.command(...)`, so `/Start  demo` and `/start demo` behave identically across both styles.
@@ -299,9 +319,10 @@ The SDK focuses on the practical bot core and the most common message flows.
 
 Known limitations:
 
-- multipart media upload is not yet implemented
-- native single-call album send is not available; use `sendPhotos()` as a fallback
-- framework-specific webhook adapters (Express, Fastify, Hono, etc.) are not bundled
+- the twelve endpoints Zalo documents are the supported surface; everything in "Experimental / not in the official API" is unverified
+- native single-call album send is not available; `sendPhotos()` is the fallback, one `sendPhoto` call per photo
+- framework-specific webhook adapters (Express, Fastify, Hono, etc.) are not bundled; `createWebhookHandler()` takes `req`/`res` structurally, so `node:http` and Express both fit
+- `Application` stops at the first matching handler; use `Bot` listeners when more than one handler must run for the same update
 
 ## License
 

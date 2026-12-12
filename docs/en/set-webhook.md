@@ -33,7 +33,7 @@ The secret is **required**. The API marks `secret_token` as required and rejects
 | --- | --- | --- | --- |
 | `url` | `string` | Yes | Public HTTPS URL to receive webhook events |
 | `secretToken` | `string` | Yes | Secret key (8–256 chars) sent in `X-Bot-Api-Secret-Token` header |
-| `options` | `WebhookOptions` | No | Optional: `dropPendingUpdates`, `requestOptions` |
+| `options` | `WebhookOptions` | No | `requestOptions` only. `dropPendingUpdates` is accepted for compatibility but never sent, because the API does not take it |
 
 > ⚠️ The URL must be publicly accessible from the internet. `localhost`, `127.0.0.1`, private IPs (`192.168.x.x`, `10.x.x.x`), and Zalo internal domains will be rejected. Use a tunnel service like ngrok or Cloudflare Tunnel for local development.
 

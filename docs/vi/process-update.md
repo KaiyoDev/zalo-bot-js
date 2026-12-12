@@ -22,7 +22,7 @@ Khi được gọi, SDK sẽ:
 
 1. tự động phát hiện dạng payload (body webhook thuần hoặc envelope `{ ok, result }`)
 2. parse payload thành `Update` nếu cần
-3. bỏ qua update không có `message`
+3. update có `event_name` mà không có `message` thì dừng ở đây (không phải lỗi parse)
 4. cập nhật `nextUpdateOffset` nếu có `updateId`
 5. phát listener cho từng `eventType`
 6. chạy thêm các listener đã đăng ký qua `onText()`
@@ -143,7 +143,7 @@ Thay vì làm việc trực tiếp với raw JSON từ Bot API.
 
 ## Lưu ý thực tế
 
-- update không có `message` sẽ bị bỏ qua
+- update có `event_name` nhưng không có `message` (ví dụ `message.unsupported.received`) là event hợp lệ: listener không chạy nhưng nó tới được [onUpdate](./on-update.md); chỉ payload không đọc được mới bị báo `payload_parse`
 - webhook server nên tự xử lý xác thực request trước khi gọi hàm này
 - nếu bạn đang dùng polling bằng `startPolling()`, SDK sẽ tự gọi `processUpdate()` nội bộ
 - SDK nhận cả body webhook thuần và envelope `{ ok, result }`

@@ -33,6 +33,7 @@ Nếu bạn mới bắt đầu, hãy đọc [Bắt đầu nhanh](./getting-start
 
 - [on](./on.md)
 - [onText](./on-text.md)
+- [onUpdate](./on-update.md)
 - [processUpdate](./process-update.md)
 
 ## Nhóm helper trên `Message`
