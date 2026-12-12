@@ -1,0 +1,68 @@
+# Việc còn tồn
+
+Trạng thái tại commit này: `npm test` xanh (in `smoke ok`, `pack ok`, `bot api ok`), `docs:build` xanh, cây làm việc sạch.
+Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — không phải thứ bị bỏ quên.
+
+---
+
+## A. Cần chủ dự án quyết
+
+| # | Việc | Vì sao còn tồn | Ảnh hưởng |
+|---|---|---|---|
+| A1 | **Chưa lên version.** `package.json` vẫn `0.2.3`, CHANGELOG đang ở `## Unreleased` | Có thay đổi người dùng cảm nhận được, trong đó có thay đổi **ở mức type**: `setWebhook` bắt buộc secret, 3 endpoint `@deprecated`, map lỗi khác trước. Chọn `0.3.0` hay `1.0.0` là cam kết với người dùng, không phải quyết định kỹ thuật | Người dùng không biết bản nào chứa các sửa này |
+| A2 | **13 endpoint ngoài tài liệu.** 3 cái đã `@deprecated` (`src/api/files.ts`); 10 cái còn lại chưa đánh dấu: `editMessageText`, `deleteMessage`, `pinMessage`, `unpinMessage`, `banChatMember`, `unbanChatMember`, `promoteChatAdmin`, `demoteChatAdmin`, `setChatKeyboard`, `deleteChatKeyboard` | Tài liệu Zalo chính thức và client Python của chủ API đều chỉ có đúng **12 endpoint**, không có cái nào trong 13 cái này. Nhưng chúng có thể tồn tại mà chưa được document, nên xoá là breaking | README đã tách nhóm "thử nghiệm"; source chưa đánh dấu 10 cái kia |
+| A3 | **Số phận docs song ngữ.** `scripts/translate-docs-vi-to-en.mjs` vẫn còn nhưng `translate-google` không có trong devDependencies | Cần chọn: bỏ máy dịch để viết tay, hay thêm dependency. Hiện 37 trang mỗi ngôn ngữ; 10 file `docs/en` còn khớp grep tiếng Việt nhưng chỉ trong code mẫu (`"Xin chào!"`) và dấu câu | `npm run docs:translate:en` là lệnh chết |
+
+---
+
+## B. Khiếm khuyết kỹ thuật, cố ý chưa sửa
+
+| # | Vấn đề | Bằng chứng | Vì sao chưa sửa |
+|---|---|---|---|
+| B1 | `RequestPayload` mất type safety | `src/request/BaseRequest.ts:26-28`: index signature `... \| unknown` thực chất là `unknown` | Sửa sẽ lộ lỗi ở mọi call site; cần một lượt riêng |
+| B2 | `EventMetadata.match` không bao giờ được set | grep `metadata.match` → 0 | `onText` nhận match qua tham số riêng; đổi shape metadata là thay đổi public |
+| B3 | `writeTimeout` / `connectTimeout` / `poolTimeout` là field chết | grep ngoài `src/types.ts` → 0 | Xoá là breaking type; TSDoc đã ghi "nhận cho đối xứng" |
+| B4 | `Forbidden` không còn được ném ra | grep `new Forbidden` → 0, vì HTTP 403 giờ là `NetworkError` theo tài liệu | Class vẫn export; `catch (e instanceof Forbidden)` sẽ không khớp nữa. Đã ghi CHANGELOG, chỉ xoá được ở major |
+| B5 | `SendPhotoOptions` thừa `parse_mode` / `text_styles` | `sendPhoto` không forward hai field này (grep 0) | Siết type là breaking cho object literal đang truyền |
+| B6 | `Message.fromApi` thiếu `date` thì lấy `Date.now()` | `src/models/Message.ts:119` | Bỏ đi thì payload lỗi không có timestamp; bản Python ném `KeyError`. Đây là chỗ chọn "dễ sống" thay vì đúng |
+| B7 | `updatedAt` khác kiểu giữa hai model | `WebhookInfo` là `string`, `WebhookResultModel` là `number` | Đổi là breaking; đã thêm `updatedAtMs` cho cả hai |
+| B8 | `readWebhookBody` bỏ qua chunk lạ và không tính vào `maxBodyBytes` | nhánh `else` rỗng trong `src/webhook/index.ts` | Gần như không xảy ra với `node:http`; sửa cần chọn ném lỗi hay decode |
+| B9 | `getUpdates` gửi 3 param ngoài tài liệu; cơ chế offset dựa trên `update_id` **không có trong tài liệu** | `src/api/bot.ts`; tài liệu 0 lần `update_id` | Client Python của chủ API cũng gửi 3 param này nên bỏ có thể mất tính năng. Cần chốt với Zalo |
+| B10 | `dropPendingUpdates` vẫn nằm trong type nhưng không gửi | `src/core/options.ts:210` | Xoá là breaking; docs đã ghi "nhận để tương thích, không gửi" |
+| B11 | `sendPhotos` tự chèn `[i/n]` vào caption | helper ngoài tài liệu | Đổi format sẽ phá người đang dùng |
+| B12 | Không validate `text` 1–2000, caption, HTTPS, dung lượng | — | Chặn cứng ở client sẽ phá người đang chạy được; server đã trả 400/431… |
+| B13 | 10 endpoint chưa xác minh trả `true` khi "không ném lỗi" | sau khi sửa `Boolean(result)` | `true` nghĩa là request không lỗi, **không** phải server xác nhận đã làm |
+| B14 | `reply_to_message_id` gửi đi dù tài liệu 0 lần nhắc | 5 endpoint | Client Python của chủ API có gửi; bỏ sẽ mất tính năng reply |
+
+---
+
+## C. Khoảng trống test
+
+| # | Lỗ | Vì sao |
+|---|---|---|
+| C1 | Chưa test trên **Node 18** thật | `engines: >=18` nhưng CI chạy Node 20, máy phát triển Node 24 |
+| C2 | i18n chỉ kiểm "hai lần gọi khác nhau" | Không kiểm nội dung từng khoá; xoá nửa bảng dịch vẫn xanh |
+| C3 | `updatedAt` string vs number đang bị pin như hiện trạng | Pin sự mâu thuẫn, không pin hợp đồng |
+| C4 | Payload của 10 endpoint chưa xác minh không được khoá | `MockRequest` bỏ qua `data`, nên test chỉ chứng minh "mock trả gì thì nhận nấy" |
+| C5 | Upload chỉ tồn tại ở `FetchRequest` | Transport tự viết (subclass `BaseRequest`) không có multipart — đúng thiết kế nhưng là giới hạn |
+
+---
+
+## D. Đóng gói và hạ tầng
+
+| # | Việc | Lý do |
+|---|---|---|
+| D1 | Không có build ESM kép | Nhánh `import` trỏ vào CJS: chạy được nhưng bundler không tree-shake. Cần build 2 output + `exports` hai nhánh |
+| D2 | Không có sourcemap | `files` không kèm `src/`, nên map sẽ trỏ vào file không tồn tại |
+| D3 | Tarball 54.8 kB vì TSDoc nằm cả trong `.js` | Đã thử `removeComments: true`: xuống 39 kB nhưng mất docs trong `.d.ts` → mất IntelliSense, đúng thứ TSDoc sinh ra để giữ. Đã hoàn nguyên |
+| D4 | `prepare` trong manifest làm npm 11 in cảnh báo `install-scripts` | Cần `prepare` để `npm i github:...` không ra package rỗng. Nếu npm tương lai thực thi nó cho dependency registry thì cài sẽ hỏng, vì tarball không có `src/` |
+| D5 | `scripts/translate-docs-vi-to-en.mjs` là lệnh chết | Thiếu `translate-google` (xem A3) |
+| D6 | `.tmp/zalo-bot-docs-vi.md` không commit | Là tài liệu của Zalo, giữ ngoài git. Hệ quả: các báo cáo tham chiếu tới file không có trong repo |
+
+---
+
+## Thứ tự đề xuất
+
+1. **A1** trước, vì nó chốt luôn A2 và B4/B7/B10 — có major thì mới xoá được.
+2. **B9** vì đây là câu hỏi kỹ thuật duy nhất còn treo với Zalo.
+3. **C1, C2** rồi **D1**.
