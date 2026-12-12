@@ -21,12 +21,39 @@ function listTypeScriptSources(dir) {
 }
 
 function packFileList() {
-  const raw = execFileSync("npm pack --dry-run --json", {
-    encoding: "utf8",
-    shell: true,
-    timeout: 120_000,
-  });
-  const parsed = JSON.parse(raw);
+  let raw;
+
+  try {
+    // --ignore-scripts: the build already ran before this check, and a nested
+    // prepare would rebuild dist in the middle of the assertion.
+    raw = execFileSync("npm pack --dry-run --json --ignore-scripts", {
+      encoding: "utf8",
+      shell: true,
+      timeout: 120_000,
+    });
+  } catch (error) {
+    const detail = [error?.stdout, error?.stderr].filter(Boolean).join("\n").trim();
+    throw new Error(`npm pack failed: ${detail || String(error?.message ?? error)}`);
+  }
+
+  // Some npm versions print lifecycle banners before the JSON, so parse from the
+  // first JSON token instead of assuming stdout is pure JSON.
+  const objectAt = raw.indexOf("{");
+  const arrayAt = raw.indexOf("[");
+  const start = [objectAt, arrayAt].filter((index) => index >= 0).sort((a, b) => a - b)[0];
+  if (start === undefined) {
+    throw new Error(`npm pack --json printed no JSON. First line: ${raw.split("\n")[0]}`);
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw.slice(start));
+  } catch (error) {
+    throw new Error(
+      `Could not parse npm pack --json output: ${String(error)}. Head: ${raw.slice(start, start + 200)}`,
+    );
+  }
+
   const entry = Array.isArray(parsed) ? parsed[0] : parsed;
   if (!entry || !Array.isArray(entry.files)) {
     throw new Error("npm pack --json did not report a file list");

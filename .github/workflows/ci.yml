@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
   pull_request:
   workflow_dispatch:
 
@@ -26,5 +25,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type-check, build and test
-        run: npm test
+      # Each phase is its own step so a failure names the phase in the run page
+      # instead of collapsing into one red "npm test".
+      - name: Type-check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+      - name: Smoke the published entry point
+        run: npm run smoke
+
+      - name: Check the published file list
+        run: npm run test:pack
+
+      - name: Behaviour suite
+        run: npm run test:bot-api
