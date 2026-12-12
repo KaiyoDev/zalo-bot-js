@@ -3,8 +3,14 @@ import type { RequestOptions } from "../types";
 import { isFileInput } from "../types";
 import { BaseRequest, type RequestPayload, type TransportResponse } from "./BaseRequest";
 
+/**
+ * Transport settings. Both timeouts are in **milliseconds**, unlike
+ * `RequestOptions.readTimeout`, which is in seconds.
+ */
 export interface FetchRequestConfig {
+  /** Fallback timeout in **milliseconds** when a request sets none. Defaults to 5000. */
   readTimeout?: number;
+  /** Timeouts in **milliseconds** per profile; a request's own policy wins over it. */
   timeoutPolicy?: {
     shortMs?: number;
     standardMs?: number;
@@ -12,7 +18,12 @@ export interface FetchRequestConfig {
   };
 }
 
+/**
+ * The zero-dependency transport, built on the global `fetch`. A payload holding
+ * a `FileInput` is sent as multipart, anything else as JSON.
+ */
 export class FetchRequest extends BaseRequest {
+  /** Default timeout in **milliseconds**: 5000 unless the config sets another. */
   readonly readTimeout?: number;
 
   constructor(private readonly config: FetchRequestConfig = {}) {
@@ -20,10 +31,19 @@ export class FetchRequest extends BaseRequest {
     this.readTimeout = config.readTimeout ?? 5000;
   }
 
+  /** No-op: `fetch` needs no preparation. */
   async initialize(): Promise<void> {}
 
+  /** No-op: `fetch` keeps nothing to release. */
   async shutdown(): Promise<void> {}
 
+  /**
+   * Performs the call and aborts it when the timeout expires.
+   *
+   * An aborted call throws `TimedOut`, with the message `Request aborted` when
+   * the caller's own signal fired; any other failure throws `NetworkError` with
+   * the original message. A timeout of 0 means no timeout at all.
+   */
   protected async doRequest(
     url: string,
     method: "GET" | "POST",

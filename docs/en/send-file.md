@@ -21,7 +21,7 @@ sendFile(
 | `chatId` | `string` | Yes | Recipient or group id |
 | `file` | `string \| FileInput` | Yes | A public URL, or a file on the bot host |
 | `fileName` | `string` | No | Displayed file name (up to 255 characters) |
-| `caption` | `string` | No | Caption (1–2000 characters) |
+| `caption` | `string` | No | Caption (up to 2000 characters) |
 | `options.reply_to_message_id` | `string` | No | Message id to reply to |
 | `options.requestOptions` | `RequestOptions` | No | Advanced request options |
 

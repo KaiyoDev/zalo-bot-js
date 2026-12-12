@@ -2,7 +2,7 @@
 
 This page describes `CallbackContext` in `zalo-bot-js`, the context object passed to the callbacks of `CommandHandler` and `MessageHandler`.
 
-`CallbackContext` helps callbacks quickly access `application`, `bot` and the list of `args` already separated from the command.
+`CallbackContext` gives callbacks quick access to `application`, `bot`, and the `args` list already split off from the command.
 
 ## Key properties
 
@@ -21,7 +21,7 @@ app.addHandler(new CommandHandler("start", async (update, ctx) => {
 
 ## How `args` works
 
-For example if the user submits:
+For example, if the user sends:
 
 ```text
 /start demo value
@@ -35,13 +35,13 @@ then `ctx.args` would be:
 
 ## When should you use it?
 
-- callback needs to be reused `bot`
-- callback needs to access `application`
-- The command callback needs to read the parameters after the command
+- the callback needs to reuse `bot`
+- the callback needs access to `application`
+- the command callback needs to read the arguments that follow the command
 
 ## Next
 
-- See [CommandHandler](./command-handler.md) to see when `CallbackContext` is transmitted.
+- See [CommandHandler](./command-handler.md) to see when `CallbackContext` is passed in.
 - See [Application](./application.md) to understand the relationship between context and app.
 
 Last updated: April 5, 2026

@@ -1,8 +1,8 @@
 # Gửi tin nhắn thoại
 
-Trang này mô tả hàm `sendVoice()` trong `zalo-bot-js`, dùng để gửi tin nhắn thoại (tệp âm thanh `.aac`) đến người dùng trong cuộc trò chuyện 1-1.
+Trang này mô tả hàm `sendVoice()` trong `zalo-bot-js`, dùng để gửi tin nhắn thoại (tệp âm thanh `.aac`) đến người dùng trong cuộc trò chuyện 1-1 hoặc nhóm.
 
-> ⚠️ **Giới hạn:** API này chỉ hỗ trợ gửi tin nhắn thoại vào **trò chuyện 1-1**. Không hỗ trợ gửi vào nhóm. Nếu truyền `chat_id` của nhóm, yêu cầu có thể trả về thành công nhưng tin nhắn sẽ không được gửi.
+> ⚠️ **Giới hạn:** Chỉ hỗ trợ tệp âm thanh `.aac`, tối đa **16 MB**, và tin nhắn thoại không kèm caption. Tệp hoặc `voice_url` không hợp lệ sẽ bị từ chối với `error_code` 428.
 
 ## Chữ ký hàm
 
@@ -20,13 +20,13 @@ sendVoice(
 
 - gửi tin nhắn âm thanh/voice đến người dùng
 - phản hồi bằng tệp âm thanh từ server của bạn
-- cung cấp nội dung giọng nói trong cuộc trò chuyện 1-1
+- cung cấp nội dung giọng nói trong cuộc trò chuyện 1-1 hoặc nhóm
 
 ## Tham số
 
 | Tham số | Kiểu dữ liệu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
-| `chatId` | `string` | Có | ID người nhận (chỉ 1-1) |
+| `chatId` | `string` | Có | ID người nhận hoặc ID nhóm |
 | `voice` | `string | FileInput` | Có | URL HTTPS (`.aac`) hoặc tệp trên máy chạy bot |
 | `options.reply_to_message_id` | `string` | Không | ID tin nhắn cần reply |
 | `options.requestOptions` | `RequestOptions` | Không | Tuỳ chọn request nâng cao |
@@ -34,6 +34,7 @@ sendVoice(
 ## Yêu cầu định dạng
 
 - Định dạng tệp: **.aac** audio
+- Kích thước tối đa: **16 MB**
 - Không có caption hoặc text đi kèm
 - URL phải truy cập được từ internet
 
@@ -67,8 +68,8 @@ bot.on("text", async (message) => {
 
 ## Lưu ý thực tế
 
-- `sendVoice()` chỉ hoạt động trong cuộc trò chuyện 1-1
-- truyền `chat_id` của nhóm có thể trả về thành công nhưng tin nhắn sẽ không được gửi
+- `sendVoice()` dùng được trong cuộc trò chuyện 1-1 và cả trong nhóm
+- chỉ truyền một trong hai: `voice` hoặc `voice_url`; truyền cả hai hoặc không truyền gì đều bị từ chối
 - tệp âm thanh phải ở định dạng `.aac`
 - `voice_url` phải là URL HTTPS hợp lệ, truy cập được công khai
 

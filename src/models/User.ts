@@ -1,5 +1,6 @@
 import type { JsonObject } from "../types";
 
+/** One Zalo user. `id` is a string even when the payload sends a number. */
 export class User {
   constructor(
     public readonly id: string,
@@ -11,6 +12,10 @@ export class User {
     public readonly raw?: JsonObject,
   ) {}
 
+  /**
+   * Builds a user from a payload, or `undefined` when it carries no usable id.
+   * A field with the wrong type is left undefined rather than converted.
+   */
   static fromApi(data?: JsonObject): User | undefined {
     if (!data) {
       return undefined;

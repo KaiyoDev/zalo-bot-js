@@ -1,5 +1,6 @@
 import type { JsonObject } from "../types";
 
+/** One chat. `id` is a string even when the payload sends a number. */
 export class Chat {
   constructor(
     public readonly id: string,
@@ -7,6 +8,10 @@ export class Chat {
     public readonly raw?: JsonObject,
   ) {}
 
+  /**
+   * Builds a chat from a payload, or `undefined` when it carries no usable id.
+   * `chat_type` wins over `type` when both are present.
+   */
   static fromApi(data?: JsonObject): Chat | undefined {
     if (!data) {
       return undefined;

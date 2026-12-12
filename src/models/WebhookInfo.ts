@@ -1,12 +1,16 @@
 import type { JsonObject } from "../types";
 
+/** The outcome of the last verification attempt Zalo made against the URL. */
 export interface WebhookVerificationResult {
   ok: boolean;
   url: string;
+  /** Result code such as `webhook.http.403`; empty when the payload had none. */
   outcome: string;
+  /** What to check when `ok` is false. */
   hint?: string;
 }
 
+/** Answer of `setWebhook`. */
 export interface WebhookResult {
   url: string;
   /** Numeric form of `updated_at`, in milliseconds. Same value as `updatedAtMs`. */
@@ -16,6 +20,11 @@ export interface WebhookResult {
   raw?: JsonObject;
 }
 
+/**
+ * Answer of `getWebhookInfo`. `updatedAt` keeps the payload value as text, even
+ * when it arrived as a number, while `updatedAtMs` is the same instant in
+ * **milliseconds**; only the numeric field is safe to compare.
+ */
 export class WebhookInfo {
   constructor(
     public readonly url: string,
@@ -25,6 +34,7 @@ export class WebhookInfo {
     public readonly updatedAtMs?: number,
   ) {}
 
+  /** Builds from a payload, or `undefined` when it carries no string `url`. */
   static fromApi(data?: JsonObject): WebhookInfo | undefined {
     if (!data || typeof data.url !== "string") {
       return undefined;
@@ -35,6 +45,10 @@ export class WebhookInfo {
   }
 }
 
+/**
+ * Parsed answer of `setWebhook`. Unlike `WebhookInfo`, `updatedAt` is already in
+ * **milliseconds** here, and `updatedAtMs` repeats it.
+ */
 export class WebhookResultModel {
   constructor(
     public readonly url: string,
@@ -45,6 +59,10 @@ export class WebhookResultModel {
     public readonly updatedAtMs?: number,
   ) {}
 
+  /**
+   * Builds from a payload, or `undefined` when it carries no string `url`. A
+   * missing `verification` stays undefined rather than becoming an empty object.
+   */
   static fromApi(data?: JsonObject): WebhookResultModel | undefined {
     if (!data || typeof data.url !== "string") {
       return undefined;
@@ -66,13 +84,16 @@ export class WebhookResultModel {
   }
 }
 
+/** Answer of `testWebhook`. */
 export interface TestWebhookResult {
   ok: boolean;
   url: string;
+  /** Result code for the test call. */
   outcome: string;
   hint?: string;
 }
 
+/** Parsed answer of `testWebhook`. */
 export class TestWebhookResultModel {
   constructor(
     public readonly ok: boolean,
@@ -82,6 +103,10 @@ export class TestWebhookResultModel {
     public readonly raw?: JsonObject,
   ) {}
 
+  /**
+   * Accepts a bare result object as well as the `{ result }` envelope. Fields with
+   * the wrong type fall back to `false`, an empty string or undefined.
+   */
   static fromApi(data?: JsonObject): TestWebhookResultModel | undefined {
     if (!data) {
       return undefined;

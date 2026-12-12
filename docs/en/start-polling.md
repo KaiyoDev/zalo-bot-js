@@ -49,7 +49,7 @@ await bot.startPolling({
 
 ## Switching from webhook to polling
 
-> ⚠️ **Delete the webhook before polling.** The Zalo Bot API documents that `getUpdates` will not work while an outgoing webhook is set up. Call `await bot.deleteWebhook()` once before `startPolling()`.
+> ⚠️ **Delete the webhook before polling.** The Zalo Bot API documents that `getUpdates` will not work while a webhook is configured. Call `await bot.deleteWebhook()` once before `startPolling()`.
 
 ## Practical notes
 

@@ -19,21 +19,22 @@ When a user interacts with your bot, Zalo sends an HTTP POST request to your web
 
 ## Payload Structure
 
+The body is the event object itself:
+
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.text.received",
-    "message": {
-      "from": { ... },
-      "chat": { ... },
-      "text": "...",
-      "message_id": "...",
-      "date": 1750316131602
-    }
+  "event_name": "message.text.received",
+  "message": {
+    "from": { ... },
+    "chat": { ... },
+    "text": "...",
+    "message_id": "...",
+    "date": 1750316131602
   }
 }
 ```
+
+`getUpdates()` returns the same structure inside its `result` field; the SDK accepts both shapes.
 
 ## Event Types
 
@@ -43,6 +44,8 @@ When a user interacts with your bot, Zalo sends an HTTP POST request to your web
 | `message.image.received` | Image message received |
 | `message.sticker.received` | Sticker message received |
 | `message.voice.received` | Voice message received |
+| `message.file.received` | File message received |
+| `message.link.received` | Link message received |
 | `message.unsupported.received` | Unsupported message type (special user groups) |
 
 ## Message Fields
@@ -71,7 +74,7 @@ Information about the conversation:
 | Field | Type | Description |
 |---|---|---|
 | `text` | string | Text content (for text messages) |
-| `photo` | string | Image URL (for image messages) |
+| `photo_url` | string | Image URL (for image messages) |
 | `caption` | string | Caption text (for image messages) |
 | `sticker` | string | Sticker ID |
 | `voice_url` | string | Audio file URL (for voice messages, `.aac` format) |
@@ -84,16 +87,13 @@ Information about the conversation:
 
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.text.received",
-    "message": {
-      "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
-      "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
-      "text": "Xin chào",
-      "message_id": "msg-id",
-      "date": 1750316131602
-    }
+  "event_name": "message.text.received",
+  "message": {
+    "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
+    "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
+    "text": "Xin chào",
+    "message_id": "msg-id",
+    "date": 1750316131602
   }
 }
 ```
@@ -102,17 +102,14 @@ Information about the conversation:
 
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.image.received",
-    "message": {
-      "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
-      "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
-      "photo": "https://example.com/image.jpg",
-      "caption": "Photo caption",
-      "message_id": "msg-id",
-      "date": 1750316131602
-    }
+  "event_name": "message.image.received",
+  "message": {
+    "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
+    "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
+    "photo_url": "https://example.com/image.jpg",
+    "caption": "Photo caption",
+    "message_id": "msg-id",
+    "date": 1750316131602
   }
 }
 ```
@@ -121,16 +118,13 @@ Information about the conversation:
 
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.voice.received",
-    "message": {
-      "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
-      "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
-      "voice_url": "https://example.com/audio.aac",
-      "message_id": "msg-id",
-      "date": 1750316131602
-    }
+  "event_name": "message.voice.received",
+  "message": {
+    "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
+    "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
+    "voice_url": "https://example.com/audio.aac",
+    "message_id": "msg-id",
+    "date": 1750316131602
   }
 }
 ```
@@ -138,7 +132,7 @@ Information about the conversation:
 ## Special Notes
 
 - **Unsupported messages**: For certain user groups (children, disabled, illiterate), the system sends `message.unsupported.received` instead of the actual message content to comply with legal regulations.
-- **Voice messages**: Only `.aac` format is supported. Voice messages can only be sent in 1-on-1 chats, not groups.
+- **Voice messages**: Only `.aac` format is supported, up to 16 MB, and a voice message carries no caption.
 - **Rate limiting**: The `testWebhook()` API is rate-limited per bot per day.
 
 ## Building the endpoint with the helper

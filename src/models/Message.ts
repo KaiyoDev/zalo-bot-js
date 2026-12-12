@@ -3,6 +3,7 @@ import type { JsonObject } from "../types";
 import { Chat } from "./Chat";
 import { User } from "./User";
 
+/** Everything a `Message` is built from. */
 export interface MessageInit {
   bot?: Bot;
   messageId: string;
@@ -27,7 +28,16 @@ export interface MessageInit {
   raw?: JsonObject;
 }
 
+/**
+ * A received or sent message. The kind-specific fields are filled only when the
+ * payload carries them, so `text`, `photoUrl` and friends are undefined on the
+ * kinds that do not have them.
+ */
 export class Message {
+  /**
+   * The bot that owns this message, when there is one. Non-enumerable, so
+   * serializing a message never carries the token.
+   */
   readonly bot?: Bot;
   readonly messageId: string;
   readonly date: Date;
@@ -81,6 +91,11 @@ export class Message {
     this.raw = init.raw;
   }
 
+  /**
+   * Builds a message from a payload, or `undefined` when it has no
+   * `message_id` or no chat. `date` arrives in **milliseconds** and falls back to
+   * the current time when the payload has no usable one.
+   */
   static fromApi(data?: JsonObject, bot?: Bot): Message | undefined {
     if (!data) {
       return undefined;
@@ -129,26 +144,35 @@ export class Message {
     });
   }
 
+  /** Replies in the same chat. Throws when the message has no bot. */
   replyText(text: string): Promise<Message> {
     return this.requireBot().sendMessage(this.chat.id, text);
   }
 
+  /** Replies with a photo URL; the caption defaults to none. Throws when the message has no bot. */
   replyPhoto(photo: string, caption = ""): Promise<Message> {
     return this.requireBot().sendPhoto(this.chat.id, caption, photo);
   }
 
+  /** Replies with a sticker. Throws when the message has no bot. */
   replySticker(sticker: string): Promise<Message> {
     return this.requireBot().sendSticker(this.chat.id, sticker);
   }
 
+  /** Shows a chat action such as `typing`. Throws when the message has no bot. */
   replyAction(action: string): Promise<boolean> {
     return this.requireBot().sendChatAction(this.chat.id, action);
   }
 
+  /** Replies with a voice URL. Throws when the message has no bot. */
   replyVoice(voiceUrl: string): Promise<Message> {
     return this.requireBot().sendVoice(this.chat.id, voiceUrl);
   }
 
+  /**
+   * Replies with a file URL; the name and caption default to empty. Throws when
+   * the message has no bot.
+   */
   replyFile(fileUrl: string, fileName = "", caption = ""): Promise<Message> {
     return this.requireBot().sendFile(this.chat.id, fileUrl, fileName, caption);
   }

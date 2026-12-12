@@ -20,7 +20,7 @@ processUpdate(update: Update | JsonObject): Promise<void>
 
 Khi được gọi, SDK sẽ:
 
-1. tự động phát hiện format payload (webhook mới hoặc polling cũ)
+1. tự động phát hiện dạng payload (body webhook thuần hoặc envelope `{ ok, result }`)
 2. parse payload thành `Update` nếu cần
 3. bỏ qua update không có `message`
 4. cập nhật `nextUpdateOffset` nếu có `updateId`
@@ -29,30 +29,29 @@ Khi được gọi, SDK sẽ:
 
 ## Định dạng payload webhook
 
-Zalo gửi webhook payload theo cấu trúc:
+Zalo gửi chính object sự kiện:
 
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.text.received",
-    "message": {
-      "from": {
-        "id": "user-id",
-        "display_name": "Tên người dùng",
-        "is_bot": false
-      },
-      "chat": {
-        "id": "chat-id",
-        "chat_type": "PRIVATE"
-      },
-      "text": "Xin chào",
-      "message_id": "msg-id",
-      "date": 1750316131602
-    }
+  "event_name": "message.text.received",
+  "message": {
+    "from": {
+      "id": "user-id",
+      "display_name": "Tên người dùng",
+      "is_bot": false
+    },
+    "chat": {
+      "id": "chat-id",
+      "chat_type": "PRIVATE"
+    },
+    "text": "Xin chào",
+    "message_id": "msg-id",
+    "date": 1750316131602
   }
 }
 ```
+
+`getUpdates()` trả về cùng cấu trúc đó trong trường `result`; `processUpdate()` nhận cả hai dạng.
 
 Các sự kiện hỗ trợ:
 
@@ -62,6 +61,8 @@ Các sự kiện hỗ trợ:
 | `message.image.received` | Nhận tin nhắn hình ảnh |
 | `message.sticker.received` | Nhận tin nhắn sticker |
 | `message.voice.received` | Nhận tin nhắn thoại |
+| `message.file.received` | Nhận tin nhắn dạng tệp |
+| `message.link.received` | Nhận tin nhắn liên kết |
 | `message.unsupported.received` | Tin nhắn chưa hỗ trợ xử lý |
 
 ## Ví dụ tối thiểu
@@ -145,7 +146,7 @@ Thay vì làm việc trực tiếp với raw JSON từ Bot API.
 - update không có `message` sẽ bị bỏ qua
 - webhook server nên tự xử lý xác thực request trước khi gọi hàm này
 - nếu bạn đang dùng polling bằng `startPolling()`, SDK sẽ tự gọi `processUpdate()` nội bộ
-- SDK tự động xử lý cả format webhook mới và format polling cũ
+- SDK nhận cả body webhook thuần và envelope `{ ok, result }`
 
 ## Kế tiếp
 

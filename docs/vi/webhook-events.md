@@ -19,21 +19,22 @@ Khi người dùng tương tác với bot, Zalo gửi request HTTP POST đến U
 
 ## Cấu trúc Payload
 
+Body request chính là object sự kiện:
+
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.text.received",
-    "message": {
-      "from": { ... },
-      "chat": { ... },
-      "text": "...",
-      "message_id": "...",
-      "date": 1750316131602
-    }
+  "event_name": "message.text.received",
+  "message": {
+    "from": { ... },
+    "chat": { ... },
+    "text": "...",
+    "message_id": "...",
+    "date": 1750316131602
   }
 }
 ```
+
+`getUpdates()` trả về cùng cấu trúc đó trong trường `result`; SDK nhận cả hai dạng.
 
 ## Các loại sự kiện
 
@@ -43,6 +44,8 @@ Khi người dùng tương tác với bot, Zalo gửi request HTTP POST đến U
 | `message.image.received` | Nhận tin nhắn hình ảnh |
 | `message.sticker.received` | Nhận tin nhắn sticker |
 | `message.voice.received` | Nhận tin nhắn thoại |
+| `message.file.received` | Nhận tin nhắn dạng tệp |
+| `message.link.received` | Nhận tin nhắn liên kết |
 | `message.unsupported.received` | Loại tin nhắn chưa hỗ trợ xử lý |
 
 ## Các trường trong Message
@@ -71,7 +74,7 @@ Thông tin cuộc trò chuyện:
 | Trường | Kiểu | Mô tả |
 |---|---|---|
 | `text` | string | Nội dung văn bản |
-| `photo` | string | URL ảnh |
+| `photo_url` | string | URL ảnh |
 | `caption` | string | Caption (với ảnh) |
 | `sticker` | string | ID sticker |
 | `voice_url` | string | URL audio (voice messages, định dạng `.aac`) |
@@ -84,16 +87,13 @@ Thông tin cuộc trò chuyện:
 
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.text.received",
-    "message": {
-      "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
-      "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
-      "text": "Xin chào",
-      "message_id": "msg-id",
-      "date": 1750316131602
-    }
+  "event_name": "message.text.received",
+  "message": {
+    "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
+    "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
+    "text": "Xin chào",
+    "message_id": "msg-id",
+    "date": 1750316131602
   }
 }
 ```
@@ -102,17 +102,14 @@ Thông tin cuộc trò chuyện:
 
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.image.received",
-    "message": {
-      "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
-      "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
-      "photo": "https://example.com/image.jpg",
-      "caption": "Caption ảnh",
-      "message_id": "msg-id",
-      "date": 1750316131602
-    }
+  "event_name": "message.image.received",
+  "message": {
+    "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
+    "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
+    "photo_url": "https://example.com/image.jpg",
+    "caption": "Caption ảnh",
+    "message_id": "msg-id",
+    "date": 1750316131602
   }
 }
 ```
@@ -121,16 +118,13 @@ Thông tin cuộc trò chuyện:
 
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.voice.received",
-    "message": {
-      "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
-      "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
-      "voice_url": "https://example.com/audio.aac",
-      "message_id": "msg-id",
-      "date": 1750316131602
-    }
+  "event_name": "message.voice.received",
+  "message": {
+    "from": { "id": "user-id", "display_name": "Ted", "is_bot": false },
+    "chat": { "id": "chat-id", "chat_type": "PRIVATE" },
+    "voice_url": "https://example.com/audio.aac",
+    "message_id": "msg-id",
+    "date": 1750316131602
   }
 }
 ```
@@ -138,7 +132,7 @@ Thông tin cuộc trò chuyện:
 ## Lưu ý quan trọng
 
 - **Tin nhắn không hỗ trợ**: Với một số nhóm người dùng đặc biệt (trẻ em, người khuyết tật, người không biết chữ), hệ thống gửi `message.unsupported.received` thay vì nội dung thực để tuân thủ quy định pháp luật.
-- **Tin nhắn thoại**: Chỉ hỗ trợ định dạng `.aac`. Chỉ gửi được trong chat 1-1, không hỗ trợ nhóm.
+- **Tin nhắn thoại**: Chỉ hỗ trợ định dạng `.aac`, tối đa 16 MB, và tin nhắn thoại không kèm caption.
 - **Rate limiting**: API `testWebhook()` bị giới hạn số lần gọi mỗi ngày cho mỗi bot.
 
 ## Dựng endpoint bằng helper

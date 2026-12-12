@@ -14,7 +14,7 @@ processUpdate(update: Update | JsonObject): Promise<void>
 
 When called, the SDK will:
 
-1. detect the payload format (webhook or legacy polling)
+1. detect the payload shape (bare webhook body or `{ ok, result }` envelope)
 2. parse the payload into `Update` if needed
 3. ignore updates without `message`
 4. update `nextUpdateOffset` when `updateId` exists
@@ -23,30 +23,29 @@ When called, the SDK will:
 
 ## Webhook payload format
 
-Zalo sends webhook payloads in this format:
+Zalo posts the event object itself:
 
 ```json
 {
-  "ok": true,
-  "result": {
-    "event_name": "message.text.received",
-    "message": {
-      "from": {
-        "id": "user-id",
-        "display_name": "User Name",
-        "is_bot": false
-      },
-      "chat": {
-        "id": "chat-id",
-        "chat_type": "PRIVATE"
-      },
-      "text": "Hello",
-      "message_id": "msg-id",
-      "date": 1750316131602
-    }
+  "event_name": "message.text.received",
+  "message": {
+    "from": {
+      "id": "user-id",
+      "display_name": "User Name",
+      "is_bot": false
+    },
+    "chat": {
+      "id": "chat-id",
+      "chat_type": "PRIVATE"
+    },
+    "text": "Hello",
+    "message_id": "msg-id",
+    "date": 1750316131602
   }
 }
 ```
+
+`getUpdates()` returns the same structure inside its `result` field; `processUpdate()` accepts both shapes.
 
 Supported event types:
 
@@ -56,6 +55,8 @@ Supported event types:
 | `message.image.received` | Image message received |
 | `message.sticker.received` | Sticker message received |
 | `message.voice.received` | Voice message received |
+| `message.file.received` | File message received |
+| `message.link.received` | Link message received |
 | `message.unsupported.received` | Unsupported message type |
 
 ## Example
@@ -111,8 +112,8 @@ server.listen(3000);
 
 - updates without `message` are ignored
 - if you use `startPolling()`, the SDK calls `processUpdate()` internally
-- always verify `X-Bot-Api-Secret-Token` header before processing
-- the SDK handles both old polling format and new webhook format automatically
+- always verify the `X-Bot-Api-Secret-Token` header before processing
+- the SDK accepts both the bare webhook body and the `{ ok, result }` envelope
 
 ## Next
 

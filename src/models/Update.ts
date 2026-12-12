@@ -3,12 +3,17 @@ import type { JsonObject } from "../types";
 import { Message } from "./Message";
 import { User } from "./User";
 
+/** A command parsed out of the message text. */
 export interface ParsedCommand {
+  /** Command name without the leading slash, in the case the user typed it. */
   name: string;
+  /** Everything after the name, trimmed, as one string. */
   argsRaw: string;
+  /** `argsRaw` split on runs of whitespace; empty when there are no arguments. */
   args: string[];
 }
 
+/** The unwrapped `result` of a webhook payload. */
 export interface WebhookEventResult {
   eventName: string;
   message?: JsonObject;
@@ -25,18 +30,28 @@ export interface WebhookPayload {
   result?: WebhookEventResult;
 }
 
+/** One incoming update: the event name plus the message it carried, if any. */
 export class Update {
   constructor(
+    /** `update_id`, used as the next polling offset. */
     public readonly updateId?: number,
     public readonly message?: Message,
+    /** The payload as it arrived. */
     public readonly raw?: JsonObject,
+    /** `event_name`, for example `message.text.received`. */
     public readonly eventName?: string,
   ) {}
 
+  /** The user who sent the message, when there is one. */
   get effectiveUser(): User | undefined {
     return this.message?.fromUser;
   }
 
+  /**
+   * Event names this update triggers, derived from what the message carries:
+   * `message` first, then `text`, `command`, `photo`, `sticker`, `voice`,
+   * `file` and `link` when present.
+   */
   get eventTypes(): string[] {
     const eventTypes = new Set<string>();
 
@@ -74,14 +89,24 @@ export class Update {
     return [...eventTypes];
   }
 
+  /** True when `eventTypes` contains the name. */
   hasEventType(eventType: string): boolean {
     return this.eventTypes.includes(eventType);
   }
 
+  /**
+   * The message text parsed as a command. A group mention is stripped using the
+   * cached bot account name, so `@Bot /start` parses as well.
+   */
   get command(): ParsedCommand | undefined {
     return parseCommand(this.message?.text, this.message?.bot?.cachedUser?.accountName);
   }
 
+  /**
+   * Builds an update from a payload, or `undefined` when there is none. Both the
+   * bare `{ event_name, message }` body and the `{ ok, result }` envelope are
+   * accepted; `raw` keeps the payload as it arrived.
+   */
   static fromApi(data?: JsonObject, bot?: Bot): Update | undefined {
     if (!data) {
       return undefined;
@@ -130,6 +155,16 @@ function asJsonObject(value: unknown): JsonObject | undefined {
   return value as JsonObject;
 }
 
+/**
+ * Parses `/name args` out of message text, or returns `undefined` when the text
+ * holds no command.
+ *
+ * A leading `@mention` is removed before parsing: matched exactly against
+ * `botAccountName` when it is given, and otherwise against any `@word`. Only text
+ * that does not already start with `/` is treated as mentioned, so `/start` with
+ * `@` in its arguments keeps them. The name comes back as typed, without the
+ * slash.
+ */
 export function parseCommand(text: string | undefined, botAccountName?: string): ParsedCommand | undefined {
   if (!text) {
     return undefined;

@@ -25,6 +25,7 @@ export interface WebhookResponseLike {
   end(chunk?: string): unknown;
 }
 
+/** Settings for `createWebhookHandler`. */
 export interface WebhookHandlerOptions {
   /**
    * Required. Zalo documents that every call carries `X-Bot-Api-Secret-Token`
@@ -35,13 +36,18 @@ export interface WebhookHandlerOptions {
   path?: string;
   /** Reject bodies larger than this. Defaults to 1 MiB. */
   maxBodyBytes?: number;
-  /** Called for rejected or failed requests, so the caller can log them. */
+  /**
+   * Called for a rejected body or a failed dispatch (413, 400, 500), so the
+   * caller can log them. A 404 or a bad secret never reaches it.
+   */
   onError?: (error: unknown, request: WebhookRequestLike) => void;
 }
 
 /**
  * Compares the secret header with the configured token without leaking length
- * or content through timing.
+ * or content through timing. Returns false when the header is missing or empty,
+ * when a repeated header has no first entry, or when the expected token is an
+ * empty string.
  */
 export function verifyWebhookSecret(
   headerValue: string | string[] | undefined,
@@ -61,7 +67,12 @@ export function verifyWebhookSecret(
   return mismatch === 0;
 }
 
-/** Collects a request body, refusing to buffer more than `maxBodyBytes`. */
+/**
+ * Collects a request body as text, refusing to buffer more than
+ * `maxBodyBytes` (default 1 MiB) and rejecting with an `Error` that names the
+ * limit. Chunks arrive as strings or `Uint8Array`; any other chunk type is
+ * ignored, so its size is not counted.
+ */
 export function readWebhookBody(
   request: WebhookRequestLike,
   maxBodyBytes: number = DEFAULT_MAX_BODY_BYTES,
@@ -100,6 +111,12 @@ export function readWebhookBody(
  * Builds a request handler that verifies the secret, parses the payload and
  * feeds it to the bot, so a webhook endpoint is one call instead of a
  * hand-written body reader plus a header comparison.
+ *
+ * Throws `ZaloError` when `options.secretToken` is missing or empty, before any
+ * request arrives. The returned handler answers 404 for a method other than POST
+ * or another path, 403 for a wrong secret, 413 for an oversized body, 400 for a
+ * body that is not a JSON object, 500 when `bot.processUpdate` throws, and 200
+ * `ok` otherwise.
  *
  * ```ts
  * createServer(createWebhookHandler(bot, { secretToken: process.env.SECRET! })).listen(3000);
