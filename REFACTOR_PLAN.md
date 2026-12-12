@@ -11,7 +11,7 @@
 |---|---|---|
 | 1 — Lưới an toàn | **Xong** | `npm test` in `bot api ok` (trước: im lặng, exit 0). Mutation 1 (sai kỳ vọng dispatch) → exit 1. Mutation 2 (bỏ fixture getUpdates) → pass, chứng minh `abort` đã đánh thức được `post`. Mutation 3 (bỏ `stopPolling`) → watchdog exit 1 sau 1 s. Thêm `.github/workflows/ci.yml` |
 | 2 — Lỗi ổn định B1–B10 | **Xong 10/10** | B1 lưới an toàn (`888c11f`); B2, B3, B4 (`e638415`); B5, B6, B9, B10 + rò token (`af7b155`); B7, B8 (`39ee5f6`). Mỗi lỗi có test fail trước khi sửa; B7/B8 dùng HTTP server cục bộ và mutation test để chứng minh |
-| 3 — Lỗi sử dụng U1–U6 + additive E1–E8 | **6/10 xong** | U1, U2, U4, U5, U6 (parser) và U3 (`exports`) trong commit `078832c`. Đối chiếu trên build cũ: cả 5 giá trị parser đều `undefined`, giờ đúng. Còn E1–E4 (`ApplicationBuilder.addHandler/addCommand/addMessage`, `Application.processUpdate` có bắt lỗi, `runPolling` nối `onUpdate`, `Application.shutdown`) và E5–E8 |
+| 3 — Lỗi sử dụng U1–U6 + additive E1–E8 | **Xong (E7 bỏ có lý do)** | U1–U6 + `exports` (`078832c`); đối chiếu bản Python (`1820066`); E1–E4 (`e5dfcd4`); E5, E6, E8 (`c387ee5`). Mọi mục đều có bảng đối chiếu code cũ vs mới. **E7 (ChatType) bỏ**: bản Python không có enum chat type, bằng chứng duy nhất là chuỗi `"PRIVATE"` trong fixture test — đoán literal sẽ tệ hơn là để nguyên |
 | 4 — Chẻ `Bot.ts` | Chưa | |
 | 5 — Đóng gói và docs | Chưa | |
 
