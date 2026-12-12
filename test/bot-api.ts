@@ -19,6 +19,7 @@ import {
   Message,
   MessageHandler,
   NetworkError,
+  TimedOut,
   Update,
   WebhookInfo,
   filters,
@@ -1011,6 +1012,16 @@ async function main() {
     throw new Error(`Expected abort listeners to be removed after the request, found ${leftoverListeners}`);
   }
 
+  let timeoutError: unknown;
+  try {
+    await exposedFetch.run(slowServer.url, { timeoutPolicy: { standardMs: 20 } });
+  } catch (error) {
+    timeoutError = error;
+  }
+  if (!(timeoutError instanceof TimedOut)) {
+    throw new Error(`Expected a short timeout to raise TimedOut, got ${String(timeoutError)}`);
+  }
+
   await slowServer.close();
 
   const webhookProbe = new HookRequest({
@@ -1182,6 +1193,10 @@ async function main() {
   const fileUpdate = richMessage ? new Update(undefined, richMessage) : undefined;
   if (!fileUpdate || !filters.FILE(fileUpdate) || !filters.LINK(fileUpdate) || filters.VOICE(fileUpdate)) {
     throw new Error("Expected FILE and LINK to match a file message, and VOICE not to");
+  }
+
+  if (richMessage?.date.getTime() !== 1750316131602) {
+    throw new Error(`Expected date to stay in milliseconds, got ${String(richMessage?.date.getTime())}`);
   }
 
   const appMessage = Message.fromApi({
@@ -1442,6 +1457,7 @@ async function main() {
   // have gone unnoticed.
   const statusCases: Array<[number, string, new (...args: any[]) => Error]> = [
     [401, JSON.stringify({ description: "unauthorized" }), InvalidToken],
+    [404, JSON.stringify({ description: "not found" }), InvalidToken],
     [403, JSON.stringify({ description: "forbidden" }), Forbidden],
     [400, JSON.stringify({ description: "bad request" }), BadRequest],
     [409, JSON.stringify({ description: "conflict" }), Conflict],
@@ -1463,6 +1479,48 @@ async function main() {
     }
     if (!(mappedError instanceof expected)) {
       throw new Error(`Expected HTTP ${status} to raise ${expected.name}, got ${String(mappedError)}`);
+    }
+  }
+
+  // The reply* helpers were entirely untested, so a wrong wire key in any of
+  // them would only surface against the live API.
+  const replyCases: Array<[string, (message: Message) => Promise<unknown>, Record<string, unknown>]> = [
+    ["sendMessage", (message) => message.replyText("hello"), { text: "hello" }],
+    ["sendPhoto", (message) => message.replyPhoto("https://example.com/p.jpg", "cap"), { photo: "https://example.com/p.jpg", caption: "cap" }],
+    ["sendSticker", (message) => message.replySticker("sticker-id"), { sticker: "sticker-id" }],
+    ["sendVoice", (message) => message.replyVoice("https://example.com/v.aac"), { voice_url: "https://example.com/v.aac" }],
+    ["sendChatAction", (message) => message.replyAction("typing"), { action: "typing" }],
+  ];
+
+  for (const [endpoint, call, expected] of replyCases) {
+    const replyCapture = new QueueRequest();
+    replyCapture.enqueue(
+      endpoint,
+      endpoint === "sendChatAction"
+        ? true
+        : { message_id: "m-reply", date: Date.now(), chat: { id: "chat-9", chat_type: "PRIVATE" } },
+    );
+    const replyBot = new Bot("test-token", {
+      request: replyCapture,
+      pollingRequest: replyCapture,
+      logger: quietLogger,
+    });
+    const boundMessage = new Message({
+      bot: replyBot,
+      messageId: "m-bound",
+      date: new Date(),
+      chat: new Chat("chat-9", "PRIVATE"),
+    });
+
+    await call(boundMessage);
+
+    const sentData = replyCapture.requests[0]?.data;
+    for (const key of Object.keys(expected)) {
+      if (sentData?.[key] !== expected[key]) {
+        throw new Error(
+          `Expected ${endpoint} to send ${key}=${JSON.stringify(expected[key])}, got ${JSON.stringify(sentData)}`,
+        );
+      }
     }
   }
 }

@@ -38,7 +38,8 @@
     "test:debug": "npm run compile:tests && node --env-file=.env ./dist-test/test/debug-polling.js",
     "test:mention": "npm run compile:tests && node --env-file=.env ./dist-test/test/test-mention.js",
     "smoke": "node ./test/smoke.cjs",
-    "test": "npm run check && npm run build && npm run smoke && npm run test:bot-api"
+    "test:pack": "node ./test/pack.cjs",
+    "test": "npm run check && npm run build && npm run smoke && npm run test:pack && npm run test:bot-api"
   },
   "repository": {
     "type": "git",
