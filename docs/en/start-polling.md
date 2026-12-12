@@ -47,6 +47,10 @@ await bot.startPolling({
 - `allowedUpdates`
 - `onUpdate`
 
+## Switching from webhook to polling
+
+> ⚠️ **Delete the webhook before polling.** The Zalo Bot API documents that `getUpdates` will not work while an outgoing webhook is set up. Call `await bot.deleteWebhook()` once before `startPolling()`.
+
 ## Practical notes
 
 - `startPolling()` internally calls `initialize()`

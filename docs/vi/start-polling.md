@@ -98,6 +98,8 @@ if (!bot.isPolling()) {
 
 ## Quan hệ với webhook
 
+> ⚠️ **Phải xoá webhook trước khi polling.** Theo tài liệu của Zalo Bot API, `getUpdates` sẽ không hoạt động khi bot còn đăng ký webhook. Gọi `await bot.deleteWebhook()` một lần trước `startPolling()`.
+
 - polling phù hợp cho local và giai đoạn đầu
 - webhook phù hợp hơn cho production
 - không nên phụ thuộc đồng thời cả hai cách nhận update cho cùng một luồng chính

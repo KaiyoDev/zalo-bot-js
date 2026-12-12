@@ -26,6 +26,8 @@ The function returns `Promise<boolean>`.
 await bot.deleteWebhook();
 ```
 
+> ⚠️ This is required when you move to polling: the Zalo Bot API documents that `getUpdates` does not work while a webhook is registered. Delete it once before calling [startPolling](./start-polling.md).
+
 ## Compatible Alias
 
 The SDK still keeps the alias:
