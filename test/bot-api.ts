@@ -8,6 +8,8 @@ import {
   ZaloBot,
   Chat,
   CommandHandler,
+  DEFAULT_POLL_TIMEOUT_SECONDS,
+  DEFAULT_RETRY_DELAY_MS,
   FetchRequest,
   Message,
   MessageHandler,
@@ -1289,6 +1291,60 @@ async function main() {
     throw new Error(
       `Expected Application.shutdown() to release the transport once, got ${lifecycleAppRequest.shutdownCalls}`,
     );
+  }
+
+  const listenerBot = new Bot("test-token", {
+    request,
+    pollingRequest,
+    logger: quietLogger,
+  });
+  const textUpdate = (id: string, text: string) =>
+    new Update(
+      undefined,
+      Message.fromApi({
+        message_id: id,
+        date: Date.now(),
+        chat: { id: "c1", chat_type: "PRIVATE" },
+        text,
+        from: { id: "u1" },
+      }),
+      undefined,
+      "message.text.received",
+    );
+
+  let onceTextRuns = 0;
+  listenerBot.onceText(/once-xyz/, () => {
+    onceTextRuns += 1;
+  });
+  await listenerBot.processUpdate(textUpdate("m-o1", "once-xyz"));
+  await listenerBot.processUpdate(textUpdate("m-o2", "once-xyz"));
+  if (onceTextRuns !== 1) {
+    throw new Error(`Expected onceText to fire exactly once, got ${onceTextRuns}`);
+  }
+
+  let removableCommandRuns = 0;
+  const removableCommand = () => {
+    removableCommandRuns += 1;
+  };
+  listenerBot.command("removable", removableCommand);
+  listenerBot.offCommand("/removable", removableCommand);
+  await listenerBot.processUpdate(textUpdate("m-c1", "/removable"));
+  if (removableCommandRuns !== 0) {
+    throw new Error("offCommand should stop the command listener");
+  }
+
+  const adminBot = new Bot("test-token", {
+    request,
+    pollingRequest,
+    adminId: "42",
+    logger: quietLogger,
+  });
+  if (adminBot.getAdminId() !== "42" || !adminBot.isAdmin("42") || adminBot.isAdmin("43")) {
+    throw new Error("Expected adminId to come from the bot config");
+  }
+
+  if (DEFAULT_POLL_TIMEOUT_SECONDS !== 30 || DEFAULT_RETRY_DELAY_MS !== 1000) {
+    throw new Error("Expected the poll defaults to stay exported and unchanged");
   }
 }
 

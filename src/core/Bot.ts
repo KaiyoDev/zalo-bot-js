@@ -13,6 +13,7 @@ import type { JsonObject, RequestOptions } from "../types";
 export interface BotConfig {
   token: string;
   baseUrl?: string;
+  adminId?: string;
   request?: BaseRequest;
   pollingRequest?: BaseRequest;
   polling?: boolean | PollingOptions;
@@ -207,7 +208,7 @@ export class Bot {
   private pollingTask?: Promise<void>;
   private pollingAbortController?: AbortController;
   private nextUpdateOffset?: number;
-  private adminId = process.env.ZALO_BOT_ADMIN_ID?.trim() ?? "";
+  private readonly adminId: string;
 
   private readonly config: BotConfig;
 
@@ -220,6 +221,7 @@ export class Bot {
         : tokenOrConfig;
 
     this.config = config;
+    this.adminId = (config.adminId ?? process.env.ZALO_BOT_ADMIN_ID)?.trim() ?? "";
 
     if (!config.token) {
       throw new InvalidToken(t("error.invalidTokenInput"));
@@ -673,6 +675,14 @@ export class Bot {
     return this;
   }
 
+  onceText(
+    pattern: RegExp,
+    callback: (message: Message, match: RegExpExecArray) => Promise<void> | void,
+  ): this {
+    this.textListeners.push({ pattern, callback, once: true });
+    return this;
+  }
+
   offText(
     pattern: RegExp,
     callback: (message: Message, match: RegExpExecArray) => Promise<void> | void,
@@ -697,6 +707,17 @@ export class Bot {
       command: normalized,
       callback,
     });
+    return this;
+  }
+
+  offCommand(command: string, callback: CommandCallback): this {
+    const normalized = normalizeCommand(command);
+    for (let index = this.commandListeners.length - 1; index >= 0; index -= 1) {
+      const listener = this.commandListeners[index];
+      if (listener.command === normalized && listener.callback === callback) {
+        this.commandListeners.splice(index, 1);
+      }
+    }
     return this;
   }
 

@@ -1,4 +1,9 @@
-export { BASE_URL, ChatAction } from "./constants";
+export {
+  BASE_URL,
+  ChatAction,
+  DEFAULT_POLL_TIMEOUT_SECONDS,
+  DEFAULT_RETRY_DELAY_MS,
+} from "./constants";
 export {
   ApiError,
   BadRequest,
@@ -28,6 +33,9 @@ export { WebhookInfo, WebhookResultModel, TestWebhookResultModel } from "./model
 export { BaseRequest } from "./request/BaseRequest";
 export { FetchRequest } from "./request/FetchRequest";
 export type { MessageKey, SupportedLanguage } from "./i18n/messages";
+export type { MessageInit } from "./models/Message";
+export type { RequestPayload, TransportResponse } from "./request/BaseRequest";
+export type { FetchRequestConfig } from "./request/FetchRequest";
 export type {
   BotErrorContext,
   BotErrorHandler,
