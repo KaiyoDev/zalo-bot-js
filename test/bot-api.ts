@@ -23,6 +23,8 @@ import {
   Update,
   WebhookInfo,
   filters,
+  getLanguage,
+  t,
   type EventMetadata,
 } from "../src";
 import type { JsonObject, RequestOptions } from "../src/types";
@@ -1022,6 +1024,21 @@ async function main() {
     throw new Error(`Expected a short timeout to raise TimedOut, got ${String(timeoutError)}`);
   }
 
+  const abortedController = new AbortController();
+  abortedController.abort();
+  let abortError: unknown;
+  try {
+    await exposedFetch.run(slowServer.url, {
+      signal: abortedController.signal,
+      timeoutPolicy: { standardMs: 2000 },
+    });
+  } catch (error) {
+    abortError = error;
+  }
+  if (!(abortError instanceof TimedOut)) {
+    throw new Error(`Expected a caller abort to surface as TimedOut, got ${String(abortError)}`);
+  }
+
   await slowServer.close();
 
   const webhookProbe = new HookRequest({
@@ -1366,6 +1383,13 @@ async function main() {
 
   if (DEFAULT_POLL_TIMEOUT_SECONDS !== 30 || DEFAULT_RETRY_DELAY_MS !== 1000) {
     throw new Error("Expected the poll defaults to stay exported and unchanged");
+  }
+
+  if (t("error.invalidTokenInput") === t("error.invalidTokenInput", undefined, "en")) {
+    throw new Error("Expected t() to honour the language argument");
+  }
+  if (typeof getLanguage() !== "string") {
+    throw new Error("Expected getLanguage() to return the active language");
   }
 
   // The verifiers found these three filters were never exercised, so a

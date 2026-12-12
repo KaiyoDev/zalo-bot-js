@@ -22,9 +22,10 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
     "check": "tsc -p tsconfig.json",
-    "compile:tests": "tsc -p tsconfig.test.json",
+    "compile:tests": "node -e \"require('node:fs').rmSync('dist-test', { recursive: true, force: true })\" && tsc -p tsconfig.test.json",
     "docs:translate:en": "node ./scripts/translate-docs-vi-to-en.mjs",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
