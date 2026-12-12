@@ -263,6 +263,8 @@ function mapApiError(payload: JsonObject): ZaloError {
       : "Request was rejected by the server";
 
   switch (errorCode) {
+    case 400:
+      return new BadRequest(description);
     case 401:
       return new InvalidToken(description);
     case 404:

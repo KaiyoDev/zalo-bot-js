@@ -405,7 +405,7 @@ export class Bot {
     messageId: string,
     options?: DeleteMessageOptions,
   ): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "deleteMessage",
       {
         chat_id: chatId,
@@ -413,7 +413,7 @@ export class Bot {
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
   async pinMessage(
@@ -421,7 +421,7 @@ export class Bot {
     messageId: string,
     options?: PinMessageOptions,
   ): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "pinMessage",
       {
         chat_id: chatId,
@@ -429,7 +429,7 @@ export class Bot {
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
   async unpinMessage(
@@ -437,7 +437,7 @@ export class Bot {
     messageId: string,
     options?: UnpinMessageOptions,
   ): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "unpinMessage",
       {
         chat_id: chatId,
@@ -445,11 +445,11 @@ export class Bot {
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
   async banChatMember(chatId: string, userId: string, options?: BanUserOptions): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "banChatMember",
       {
         chat_id: chatId,
@@ -458,11 +458,11 @@ export class Bot {
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
   async unbanChatMember(chatId: string, userId: string, options?: UnbanUserOptions): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "unbanChatMember",
       {
         chat_id: chatId,
@@ -470,7 +470,7 @@ export class Bot {
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
   async promoteChatAdmin(
@@ -478,7 +478,7 @@ export class Bot {
     userId: string,
     options?: PromoteAdminOptions,
   ): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "promoteChatAdmin",
       {
         chat_id: chatId,
@@ -487,11 +487,11 @@ export class Bot {
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
   async demoteChatAdmin(chatId: string, userId: string, options?: DemoteAdminOptions): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "demoteChatAdmin",
       {
         chat_id: chatId,
@@ -499,7 +499,7 @@ export class Bot {
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
   async setChatKeyboard(
@@ -507,7 +507,7 @@ export class Bot {
     keyboard: JsonObject,
     options?: SetChatKeyboardOptions,
   ): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "setChatKeyboard",
       {
         chat_id: chatId,
@@ -515,20 +515,26 @@ export class Bot {
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
   async deleteChatKeyboard(chatId: string, options?: DeleteChatKeyboardOptions): Promise<boolean> {
-    const result = await this.post(
+    await this.post(
       "deleteChatKeyboard",
       {
         chat_id: chatId,
       },
       options?.requestOptions,
     );
-    return Boolean(result);
+    return true;
   }
 
+  /**
+   * @deprecated Not part of the published Zalo Bot API. Neither the official
+   * documentation nor the vendor reference client defines an upload endpoint, and no
+   * documented response ever returns a file_id, so this cannot be driven from a
+   * real payload. Kept only so existing code keeps compiling.
+   */
   async uploadFile(fileUrl: string, options?: UploadFileOptions): Promise<FileInfo | undefined> {
     const result = await this.post(
       "uploadFile",
@@ -540,6 +546,12 @@ export class Bot {
     return toFileInfo(asJsonObject(result));
   }
 
+  /**
+   * @deprecated Not part of the published Zalo Bot API. Neither the official
+   * documentation nor the vendor reference client defines a file-info endpoint, and no
+   * documented response ever returns a file_id, so this cannot be driven from a
+   * real payload. Kept only so existing code keeps compiling.
+   */
   async getFileInfo(fileId: string, options?: GetFileInfoOptions): Promise<FileInfo | undefined> {
     const result = await this.post(
       "getFileInfo",
@@ -551,6 +563,12 @@ export class Bot {
     return toFileInfo(asJsonObject(result));
   }
 
+  /**
+   * @deprecated Not part of the published Zalo Bot API. Neither the official
+   * documentation nor the vendor reference client defines a file-download endpoint, and no
+   * documented response ever returns a file_id, so this cannot be driven from a
+   * real payload. Kept only so existing code keeps compiling.
+   */
   async getFileDownloadUrl(
     fileId: string,
     options?: GetFileDownloadUrlOptions,

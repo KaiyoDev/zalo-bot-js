@@ -195,7 +195,8 @@ export function parseCommand(text: string | undefined, botAccountName?: string):
 
   const body = normalized.slice(1);
   const [rawName, ...rest] = body.split(/\s+/);
-  const name = rawName.trim();
+  // Groups send "/start@BotName"; the bot name is not part of the command.
+  const name = rawName.trim().replace(/@[^\s]+$/, "");
   if (!name) {
     return undefined;
   }

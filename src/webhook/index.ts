@@ -1,6 +1,6 @@
 import { TextDecoder } from "node:util";
 import type { Bot } from "../core/Bot";
-import { ZaloError } from "../errors";
+import { assertWebhookSecret } from "../core/helpers";
 import type { JsonObject } from "../types";
 
 /** Header Zalo sends on every webhook call. */
@@ -123,11 +123,8 @@ export function readWebhookBody(
  * ```
  */
 export function createWebhookHandler(bot: Bot, options: WebhookHandlerOptions) {
-  if (typeof options.secretToken !== "string" || options.secretToken.length === 0) {
-    throw new ZaloError(
-      "createWebhookHandler requires a secretToken: Zalo sends it on every call and it must be verified.",
-    );
-  }
+  // Same 8-256 rule setWebhook enforces, so a secret cannot pass one side only.
+  assertWebhookSecret(options.secretToken);
 
   const path = options.path ?? "/webhook";
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;

@@ -1818,6 +1818,7 @@ async function main() {
 
   // The API reports failures as HTTP 200 + ok:false + error_code.
   const apiCodeCases: Array<[number, string, new (...args: any[]) => Error]> = [
+    [400, "Missing parameter", BadRequest],
     [401, "Unauthorized", InvalidToken],
     [404, "Not found", BadRequest],
     [403, "Internal server error", NetworkError],
@@ -2059,6 +2060,44 @@ async function main() {
 
   uploadServer.closeAllConnections();
   await new Promise<void>((resolve) => uploadServer.close(() => resolve()));
+
+  // Groups send "/start@BotName"; the mention must not become part of the name.
+  const mentionMessage = Message.fromApi({
+    message_id: "m-mention",
+    date: Date.now(),
+    chat: { id: "chat-group", chat_type: "GROUP" },
+    text: "/start@MyBot hello",
+    from: { id: "u1" },
+  });
+  const mentionCommand = mentionMessage ? new Update(undefined, mentionMessage).command : undefined;
+  if (mentionCommand?.name !== "start" || mentionCommand?.argsRaw !== "hello") {
+    throw new Error(
+      `Expected "/start@MyBot" to parse as start with args, got ${JSON.stringify([mentionCommand?.name, mentionCommand?.argsRaw])}`,
+    );
+  }
+
+  // Every boolean endpoint means "the call happened"; the API throws on failure,
+  // and a documented { ok: true } answer carries no result to coerce.
+  const booleanBot = new Bot("test-token", {
+    request: new ScriptedRequest([{ status: 200, body: okOnlyBody }]),
+    pollingRequest: new ScriptedRequest([{ status: 200, body: okOnlyBody }]),
+    logger: quietLogger,
+  });
+  const booleanResults = await Promise.all([
+    booleanBot.pinMessage("chat-1", "m-1"),
+    booleanBot.unpinMessage("chat-1", "m-1"),
+    booleanBot.deleteMessage("chat-1", "m-1"),
+    booleanBot.banChatMember("chat-1", "u-1"),
+    booleanBot.unbanChatMember("chat-1", "u-1"),
+    booleanBot.promoteChatAdmin("chat-1", "u-1"),
+    booleanBot.demoteChatAdmin("chat-1", "u-1"),
+    booleanBot.setChatKeyboard("chat-1", {}),
+    booleanBot.deleteChatKeyboard("chat-1"),
+  ]);
+  const falseResults = booleanResults.filter((value) => value !== true).length;
+  if (falseResults > 0) {
+    throw new Error(`Expected every boolean endpoint to return true on { ok: true }, ${falseResults} returned false`);
+  }
 }
 
 const watchdog = setTimeout(() => {
