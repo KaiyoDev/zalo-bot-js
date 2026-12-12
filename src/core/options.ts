@@ -125,6 +125,11 @@ export interface WebhookOptions {
   requestOptions?: RequestOptions;
 }
 
+/** Options form of `setWebhook(url, options)`, so the secret can sit next to the rest. */
+export interface SetWebhookOptions extends WebhookOptions {
+  secretToken?: string;
+}
+
 export type BotEvent =
   | "message"
   | "text"

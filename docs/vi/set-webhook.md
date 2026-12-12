@@ -7,8 +7,18 @@ Nếu bạn đang chuyển bot sang mô hình production hoặc muốn nhận up
 ## Chữ ký hàm
 
 ```ts
-setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<WebhookResult | undefined>
+setWebhook(url: string, secretToken?: string, options?: WebhookOptions): Promise<WebhookResult | undefined>
+setWebhook(url: string, options?: SetWebhookOptions): Promise<WebhookResult | undefined>
 ```
+
+Hai dạng gọi tương đương nhau, chọn dạng nào đọc dễ hơn:
+
+```ts
+await bot.setWebhook(url, "secret-token");                                  // vị trí
+await bot.setWebhook(url, { secretToken: "secret-token", dropPendingUpdates: true });  // options
+```
+
+Secret là **không bắt buộc** ở lớp SDK. Nếu bỏ trống hoặc truyền chuỗi rỗng, khoá `secret_token` không được gửi đi (API từ chối secret rỗng).
 
 ## Khi nào nên dùng
 
@@ -22,7 +32,7 @@ setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<
 | Tham số | Kiểu dữ liệu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | `url` | `string` | Có | URL public HTTPS để nhận webhook |
-| `secretToken` | `string` | Có | Secret key (8–256 ký tự) gửi trong header `X-Bot-Api-Secret-Token` |
+| `secretToken` | `string` | Không | Secret key (8–256 ký tự) gửi trong header `X-Bot-Api-Secret-Token` |
 | `options` | `WebhookOptions` | Không | Tùy chọn: `dropPendingUpdates`, `requestOptions` |
 
 > ⚠️ URL phải có thể truy cập được từ internet công khai. Các địa chỉ như `localhost`, `127.0.0.1`, IP nội bộ (`192.168.x.x`, `10.x.x.x`) sẽ bị từ chối. Nếu đang phát triển local, hãy dùng tunnel như ngrok hoặc Cloudflare Tunnel.

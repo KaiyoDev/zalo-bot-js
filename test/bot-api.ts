@@ -1669,6 +1669,61 @@ async function main() {
   );
   openServer.closeAllConnections();
   await new Promise<void>((resolve) => openServer.close(() => resolve()));
+
+  const webhookPayloadOf = async (call: (bot: Bot) => Promise<unknown>) => {
+    const capture = new QueueRequest();
+    capture.enqueue("setWebhook", { url: "https://example.com/hook" });
+    const captureBot = new Bot("test-token", {
+      request: capture,
+      pollingRequest: capture,
+      logger: quietLogger,
+    });
+    await call(captureBot);
+    return capture.requests[0]?.data;
+  };
+
+  const positionalSecret = await webhookPayloadOf((target) =>
+    target.setWebhook("https://example.com/hook", "s3cret"),
+  );
+  if (positionalSecret?.secret_token !== "s3cret" || positionalSecret?.url !== "https://example.com/hook") {
+    throw new Error(`Expected the positional secret form to send secret_token, got ${JSON.stringify(positionalSecret)}`);
+  }
+
+  const optionsSecret = await webhookPayloadOf((target) =>
+    target.setWebhook("https://example.com/hook", { secretToken: "s3cret", dropPendingUpdates: true }),
+  );
+  if (optionsSecret?.secret_token !== "s3cret" || optionsSecret?.drop_pending_updates !== true) {
+    throw new Error(`Expected the options form to send both fields, got ${JSON.stringify(optionsSecret)}`);
+  }
+
+  const withoutSecret = await webhookPayloadOf((target) => target.setWebhook("https://example.com/hook"));
+  if (withoutSecret && "secret_token" in withoutSecret) {
+    throw new Error(`Expected no secret_token key when the secret is omitted, got ${JSON.stringify(withoutSecret)}`);
+  }
+
+  const emptySecret = await webhookPayloadOf((target) => target.setWebhook("https://example.com/hook", ""));
+  if (emptySecret && "secret_token" in emptySecret) {
+    throw new Error(`Expected an empty secret to be omitted, got ${JSON.stringify(emptySecret)}`);
+  }
+
+  const emptySecretInOptions = await webhookPayloadOf((target) =>
+    target.setWebhook("https://example.com/hook", { secretToken: "" }),
+  );
+  if (emptySecretInOptions && "secret_token" in emptySecretInOptions) {
+    throw new Error(`Expected an empty secret in options to be omitted, got ${JSON.stringify(emptySecretInOptions)}`);
+  }
+
+  const snakeSecret = await webhookPayloadOf((target) =>
+    target.setWebHook("https://example.com/hook", { secret_token: "s3cret" }),
+  );
+  if (snakeSecret?.secret_token !== "s3cret") {
+    throw new Error(`Expected setWebHook to forward secret_token, got ${JSON.stringify(snakeSecret)}`);
+  }
+
+  const snakeWithoutSecret = await webhookPayloadOf((target) => target.setWebHook("https://example.com/hook"));
+  if (snakeWithoutSecret && "secret_token" in snakeWithoutSecret) {
+    throw new Error(`Expected setWebHook to omit an empty secret, got ${JSON.stringify(snakeWithoutSecret)}`);
+  }
 }
 
 const watchdog = setTimeout(() => {

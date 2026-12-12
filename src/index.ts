@@ -81,6 +81,7 @@ export type {
   UnbanUserOptions,
   UnpinMessageOptions,
   UploadFileOptions,
+  SetWebhookOptions,
   WebhookOptions,
   BanUserOptions,
 } from "./core/Bot";

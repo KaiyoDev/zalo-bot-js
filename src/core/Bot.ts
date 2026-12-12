@@ -37,6 +37,7 @@ import type {
   GetFileDownloadUrlOptions,
   UploadFileOptions,
   WebhookOptions,
+  SetWebhookOptions,
   BotEvent,
   BotEventCallback,
   CommandContext,
@@ -78,6 +79,7 @@ export type {
   GetFileDownloadUrlOptions,
   UploadFileOptions,
   WebhookOptions,
+  SetWebhookOptions,
   BotEvent,
   BotEventCallback,
   CommandContext,
@@ -331,12 +333,26 @@ export class Bot {
     return Boolean(result);
   }
 
-  async setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<WebhookResult | undefined> {
-    const result = await this.post("setWebhook", {
-      url,
-      secret_token: secretToken,
-      drop_pending_updates: options?.dropPendingUpdates,
-    }, options?.requestOptions);
+  async setWebhook(
+    url: string,
+    secretTokenOrOptions?: string | SetWebhookOptions,
+    options?: WebhookOptions,
+  ): Promise<WebhookResult | undefined> {
+    const settings: SetWebhookOptions =
+      typeof secretTokenOrOptions === "string"
+        ? { ...options, secretToken: secretTokenOrOptions }
+        : { ...secretTokenOrOptions };
+
+    const result = await this.post(
+      "setWebhook",
+      {
+        url,
+        // An empty secret is rejected by the API, so leave the key out instead.
+        secret_token: settings.secretToken || undefined,
+        drop_pending_updates: settings.dropPendingUpdates,
+      },
+      settings.requestOptions,
+    );
 
     return WebhookResultModel.fromApi(asJsonObject(result));
   }
@@ -760,7 +776,8 @@ export class Bot {
     url: string,
     options?: { secret_token?: string; drop_pending_updates?: boolean; requestOptions?: RequestOptions },
   ): Promise<WebhookResult | undefined> {
-    return this.setWebhook(url, options?.secret_token ?? "", {
+    return this.setWebhook(url, {
+      secretToken: options?.secret_token,
       dropPendingUpdates: options?.drop_pending_updates,
       requestOptions: options?.requestOptions,
     });
