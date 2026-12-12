@@ -114,5 +114,21 @@ Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = v�
 | S2 | `secretToken` bắt buộc; validate 8–256 | bỏ check độ dài → fail |
 | M12 | `caption: ""` không còn được gửi ở `sendPhoto` | bẻ → fail |
 
-**Còn lại:** M6 (retry lỗi không retry được), M7 (fallback mất field), M8/M9 (event file/link/unsupported), M10 (type `WebhookPayload`), M11 (webhook bắt buộc secret), M2 (`upload_photo`), M13 (upload multipart), nhóm L.
+**Còn lại (đã cân nhắc và chủ động không sửa):**
+
+| Mục | Vì sao dừng |
+|---|---|
+| S1 (host) | Đã kiểm bằng token rác: hai host trả giống hệt nhau, cùng backend. Giữ `zapps.me` |
+| Q3 (`reply_to_message_id`) | Giữ: client Python của chủ API có gửi, tài liệu thì không. Bỏ sẽ làm hỏng tính năng reply |
+| L3 (validate độ dài/định dạng) | Không thêm chặn cứng: `text` > 2000 hay caption dài sẽ ném lỗi ở client, phá người dùng đang chạy được. Để server trả `400` như hiện tại, ghi ở docs |
+| L5 (`SendPhotoOptions` thừa `parse_mode`) | Chỉ dư field trong type, không gửi đi. Sửa sẽ phá object literal đang truyền |
+| L6 (`sendPhotos` chèn `[i/n]`) | Là helper ngoài tài liệu; đổi format caption sẽ phá người đang dùng |
+| L7 (`offset`/`update_id`) | Tài liệu không có `update_id`; cần chốt với Zalo trước khi bỏ hay giữ. Hiện vô hại (chỉ là `undefined`) |
+| L9 (`deleteWebhook` trả `true`) | Tài liệu tự mâu thuẫn (dòng 456 nói `True`, sample là object). Trả `true` khớp câu chữ |
+| `unsupported` trong `BotEvent` | Không thêm vào `BotEvent` vì callback cần `Message`; thay bằng `bot.onUpdate()` xem được event thô |
+
+**Đã sửa (đợt 1)** — commit `8034159`: S3, S4, M1, M3, M5, S2, M12.
+**Đã sửa (đợt 2)** — commit `2bef4df`: M8, M9 (qua `onUpdate`), M7, M10, M11, M2, L4, L10.
+**Đã sửa (đợt 3)** — commit `55f7649`: M13 (upload multipart) + trang docs `sendFile` vi/en (trước đó **không có trang nào** cho API này) và bổ sung dạng upload cho `sendPhoto`/`sendVoice`.
+
 
