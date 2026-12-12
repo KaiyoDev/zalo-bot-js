@@ -240,16 +240,16 @@ export class Bot {
 
   async sendFile(
     chatId: string,
-    fileName: string,
-    caption: string,
     fileUrl: string,
+    fileName = "",
+    caption = "",
     options?: SendMessageOptions,
   ): Promise<Message> {
     return this.sendMessageLike("sendFile", {
       chat_id: chatId,
-      file_name: fileName,
-      caption,
       file_url: fileUrl,
+      file_name: fileName || undefined,
+      caption: caption || undefined,
       reply_to_message_id: options?.reply_to_message_id || undefined,
     }, options?.requestOptions);
   }
@@ -920,7 +920,7 @@ export class Bot {
         typeof timestampValue === "number"
           ? new Date(timestampValue)
           : new Date(),
-      chat: new Chat(chatId, typeof data.chat_type === "string" ? data.chat_type : undefined),
+      chat: new Chat(chatId, typeof data.chat_type === "string" ? data.chat_type : "direct"),
       messageType: "CHAT_MESSAGE",
       text: typeof data.text === "string" ? data.text : undefined,
       sticker: typeof data.sticker === "string" ? data.sticker : undefined,

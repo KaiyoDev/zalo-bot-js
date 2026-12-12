@@ -1,6 +1,6 @@
 # zalo-bot-js
 
-![zalo-bot-js](image/zalo-bot-js.png)
+![zalo-bot-js](https://raw.githubusercontent.com/KaiyoDev/zalo-bot-js/main/image/zalo-bot-js.png)
 
 `zalo-bot-js` is a zero-dependency TypeScript SDK for the Zalo Bot API, designed for Node.js developers who want a clean bot runtime with polling, webhook handling, event listeners, and a TypeScript-friendly structure.
 

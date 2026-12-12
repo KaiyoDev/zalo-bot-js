@@ -1,6 +1,6 @@
 # zalo-bot-js
 
-![zalo-bot-js](image/zalo-bot-js.png)
+![zalo-bot-js](https://raw.githubusercontent.com/KaiyoDev/zalo-bot-js/main/image/zalo-bot-js.png)
 
 `zalo-bot-js` là SDK TypeScript **không phụ thuộc thư viện bên thứ ba** dành cho Zalo Bot API, được thiết kế cho nhà phát triển Node.js muốn có một bot runtime gọn nhẹ với polling, webhook, event listeners và cấu trúc TypeScript chuẩn mực.
 

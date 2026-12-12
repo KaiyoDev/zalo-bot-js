@@ -1160,7 +1160,7 @@ async function main() {
     pollingRequest: sendFileCapture,
     logger: quietLogger,
   });
-  const sentFile = await sendFileBot.sendFile("chat-1", "a.pdf", "caption", "https://example.com/a.pdf");
+  const sentFile = await sendFileBot.sendFile("chat-1", "https://example.com/a.pdf", "a.pdf", "caption");
   const sendFileData = sendFileCapture.requests[0]?.data;
   if (sentFile.messageId !== "m-sent-file") {
     throw new Error("sendFile should return the parsed message");
@@ -1345,6 +1345,59 @@ async function main() {
 
   if (DEFAULT_POLL_TIMEOUT_SECONDS !== 30 || DEFAULT_RETRY_DELAY_MS !== 1000) {
     throw new Error("Expected the poll defaults to stay exported and unchanged");
+  }
+
+  // The verifiers found these three filters were never exercised, so a
+  // regression in them would have gone unnoticed.
+  const commandMessage = Message.fromApi({
+    message_id: "m-cmd",
+    date: Date.now(),
+    chat: { id: "c1", chat_type: "PRIVATE" },
+    text: "/start",
+    from: { id: "u1" },
+  });
+  const photoMessage = Message.fromApi({
+    message_id: "m-photo",
+    date: Date.now(),
+    chat: { id: "c1", chat_type: "PRIVATE" },
+    photo_url: "https://example.com/p.jpg",
+    from: { id: "u1" },
+  });
+  const stickerMessage = Message.fromApi({
+    message_id: "m-sticker",
+    date: Date.now(),
+    chat: { id: "c1", chat_type: "PRIVATE" },
+    sticker: "sticker-id",
+    from: { id: "u1" },
+  });
+  if (!commandMessage || !photoMessage || !stickerMessage) {
+    throw new Error("Expected the filter fixtures to parse");
+  }
+  if (!filters.COMMAND(new Update(undefined, commandMessage, undefined, "message.text.received"))) {
+    throw new Error("Expected filters.COMMAND to match a slash command");
+  }
+  if (filters.COMMAND(new Update(undefined, photoMessage, undefined, "message.image.received"))) {
+    throw new Error("Expected filters.COMMAND not to match a photo message");
+  }
+  if (!filters.PHOTO(new Update(undefined, photoMessage, undefined, "message.image.received"))) {
+    throw new Error("Expected filters.PHOTO to match a photo message");
+  }
+  if (!filters.STICKER(new Update(undefined, stickerMessage, undefined, "message.sticker.received"))) {
+    throw new Error("Expected filters.STICKER to match a sticker message");
+  }
+
+  // 0.2.3 fabricated chat type "direct" when the send response had no chat
+  // object; that value is public, so it has to keep behaving the same.
+  const fallbackCapture = new QueueRequest();
+  fallbackCapture.enqueue("sendMessage", { message_id: "m-fallback" });
+  const fallbackBot = new Bot("test-token", {
+    request: fallbackCapture,
+    pollingRequest: fallbackCapture,
+    logger: quietLogger,
+  });
+  const fallbackMessage = await fallbackBot.sendMessage("chat-9", "hi");
+  if (fallbackMessage.chat.type !== "direct") {
+    throw new Error(`Expected the fallback chat type to stay "direct", got ${String(fallbackMessage.chat.type)}`);
   }
 }
 

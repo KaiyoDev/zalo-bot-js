@@ -149,8 +149,8 @@ export class Message {
     return this.requireBot().sendVoice(this.chat.id, voiceUrl);
   }
 
-  replyFile(fileName: string, fileUrl: string, caption = ""): Promise<Message> {
-    return this.requireBot().sendFile(this.chat.id, fileName, caption, fileUrl);
+  replyFile(fileUrl: string, fileName = "", caption = ""): Promise<Message> {
+    return this.requireBot().sendFile(this.chat.id, fileUrl, fileName, caption);
   }
 
   private requireBot(): Bot {

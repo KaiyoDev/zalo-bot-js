@@ -30,6 +30,7 @@
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
     "prepack": "npm run build",
+    "prepare": "npm run build",
     "test:bot-api": "npm run compile:tests && node ./dist-test/test/bot-api.js",
     "test:event-debug": "npm run compile:tests && node --env-file=.env ./dist-test/test/event-debug.js",
     "test:hello-bot": "npm run compile:tests && node --env-file=.env ./dist-test/test/hello-bot.js",

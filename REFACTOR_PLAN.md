@@ -9,7 +9,7 @@
 
 | Pha | Trạng thái | Bằng chứng |
 |---|---|---|
-| 1 — Lưới an toàn | **Xong** | `npm test` in `bot api ok` (trước: im lặng, exit 0). Mutation 1 (sai kỳ vọng dispatch) → exit 1. Mutation 2 (bỏ fixture getUpdates) → pass, chứng minh `abort` đã đánh thức được `post`. Mutation 3 (bỏ `stopPolling`) → watchdog exit 1 sau 1 s. Thêm `.github/workflows/ci.yml` |
+| 1 — Lưới an toàn | **Xong** | `npm test` in `bot api ok` (trước: im lặng, exit 0). Mutation 1 (sai kỳ vọng dispatch) → exit 1. Mutation 2 (bỏ fixture getUpdates) → pass, chứng minh `abort` đã đánh thức được `post`. Mutation 3 (bỏ `stopPolling`) → watchdog `process.exit(1)` sau **30 s** (đúng ngưỡng `30_000` trong test; con số "1 s" ở bản v2 là do tôi thử trên bản copy đã hạ ngưỡng xuống 1.5 s). Thêm `.github/workflows/ci.yml` |
 | 2 — Lỗi ổn định B1–B10 | **Xong 10/10** | B1 lưới an toàn (`888c11f`); B2, B3, B4 (`e638415`); B5, B6, B9, B10 + rò token (`af7b155`); B7, B8 (`39ee5f6`). Mỗi lỗi có test fail trước khi sửa; B7/B8 dùng HTTP server cục bộ và mutation test để chứng minh |
 | 3 — Lỗi sử dụng U1–U6 + additive E1–E8 | **Xong (E7 bỏ có lý do)** | U1–U6 + `exports` (`078832c`); đối chiếu bản Python (`1820066`); E1–E4 (`e5dfcd4`); E5, E6, E8 (`c387ee5`). Mọi mục đều có bảng đối chiếu code cũ vs mới. **E7 (ChatType) bỏ**: bản Python không có enum chat type, bằng chứng duy nhất là chuỗi `"PRIVATE"` trong fixture test — đoán literal sẽ tệ hơn là để nguyên |
 | 4 — Chẻ `Bot.ts` | **Một phần** | `af56be7`: tách 38 khai báo type → `src/core/options.ts`, 10 helper module-level → `src/core/helpers.ts`. `Bot.ts` 1139 → 862 dòng. Chứng minh không phá: export list (33 value), 10 error class và `Object.getOwnPropertyNames` của cả 15 class prototype **giống hệt** trước/sau; `bot-api.ts` xanh mà không sửa một assert nào. **Chưa làm:** tách thân 24 endpoint sang `api/*.ts` (xem ghi chú dưới) |
@@ -113,7 +113,7 @@ Mỗi lỗi một commit + một test. Thứ tự theo mức nguy hiểm: B2, B3
 
 ### Pha 3 — Sửa lỗi sử dụng (U1–U6) + additive API (E1–E8)
 - U3 làm trước vì ảnh hưởng người dùng ESM: thêm `"import": "./dist/src/index.js"` và `"./package.json": "./package.json"` (đã kiểm chứng chạy được), có test pack + install thật.
-- U1/U2/U4/U5/U6: sửa parser, thêm nhánh fallback, chuẩn hóa `chat_type ?? type`, đọc `from_id`, `date < 1e12 ? *1000`.
+- U1/U2/U4/U5/U6: sửa parser, thêm nhánh fallback, chuẩn hóa `chat_type ?? type`, đọc `from_id`. **Không** thêm `date < 1e12 ? *1000` như bản nháp: bản Python chia 1000 vô điều kiện, tức API luôn gửi milis, nên chuẩn hóa hai chiều là đoán mò. Đổi lại, `date` hiện không được pin bởi test nào — xem mục 6.
 - E1–E8: chỉ thêm, không sửa chữ ký cũ.
 - **DoD**: test mới cho từng mục; không export nào bị đổi tên.
 
@@ -164,19 +164,48 @@ Khi làm tiếp, các nguyên tắc đã chốt:
 
 ---
 
-## 5. Ba quyết định còn mở
+## 5. Kiểm định độc lập (4 agent, không phải tác giả)
 
-| # | Vấn đề | Phương án | Khuyến nghị |
+Bốn agent tự chạy lệnh và tự kết luận, không dùng lời của tôi làm bằng chứng:
+
+| Agent | Kết luận | Ghi chú |
+|---|---|---|
+| `v-compat` | **PASS** | Build baseline `751d1f6` và bản hiện tại bằng cùng TS 6.0.2 rồi so: 30 export giữ nguyên, +3 mới, **0 xoá**; 27 class **0 member bị xoá**; `instanceof` chain không đổi; `.d.ts` 86 → 93 khai báo, **0 xoá**. Harness đã được chứng minh fail được (xoá thử → bắt đúng 4 loại) |
+| `v-tests` | **PASS cơ chế, FAIL độ phủ** | Tái hiện được lỗi cũ: baseline 751d1f6 treo ở `await pollingTask`, exit 0, 0 byte stdout. Xác nhận gate mới fail được (9/11 mutation, kể cả sửa source rồi chạy đủ `npm test`) và không treo (watchdog 30 s) |
+| `v-contract` | **85/85 payload đúng, 117/118 assertion** | Dùng chính bản Python làm oracle qua `httpx.MockTransport`, nên là so sánh với API thật chứ không phải với giả định |
+| `v-package` | **PASS** | Pack 50 file, cài ngoài repo, CJS + ESM + subpath + 0 dependency đều chạy; 23 `.js` ⇔ 23 `.d.ts`, không file mồ côi |
+
+**Việc chúng bắt được mà tôi đã sửa sau đó:**
+- `message.chat.type` từng trả `"direct"` (giá trị bịa) — tôi đã đổi thành `undefined`, tức **đổi hành vi người dùng thấy được**. Đã khôi phục `"direct"` khi payload không có `chat_type`.
+- `sendFile` đặt tham số lệch so với `send_file(chat_id, file, file_name, caption)` → người port từ Python sẽ hoán vị `file` và `fileName`. Đã đổi thành `sendFile(chatId, fileUrl, fileName?, caption?)`.
+- `test/smoke.cjs` import bằng đường dẫn tương đối nên **không** đi qua `exports` map → gate ESM vô dụng. Đã chuyển sang `import("zalo-bot-js")` và chứng minh: gỡ `exports.import` → smoke exit 1 với `ERR_PACKAGE_PATH_NOT_EXPORTED`.
+- Thiếu test cho `filters.COMMAND/PHOTO/STICKER` và cho `chat.type` ở nhánh fallback. Đã thêm, và chứng minh bắt được lỗi (bẻ trên `dist-test` → exit 1).
+- Ảnh logo hỏng trên npm (`image/` không nằm trong `files`) → không nhét 3.3 MB ảnh vào package, mà đổi README sang URL tuyệt đối.
+- `npm i github:...` cho package rỗng vì chỉ có `prepack` → thêm `prepare`.
+
+**Rủi ro còn lại, chấp nhận có ghi chú:**
+- **Không hỗ trợ upload file** (multipart). Bản Python nhận cả URL lẫn file cục bộ; bản JS chỉ nhận URL. Đây là khoảng trống tính năng, không phải lỗi.
+- `filters.COMMAND` với `" /start"` (space đầu): JS coi là command, Python thì không. Cố ý — `parseCommand` trim trước, có test pin.
+- `date` không được test nào pin. Không có gì để sửa (API luôn gửi milis), nhưng nếu ai đổi sang `Date.now()` hay giây thì sẽ không ai bắt.
+- `drop_pending_updates` không có trong bản Python; chỉ gửi khi người dùng bật.
+- Không có sourcemap, `import` trỏ vào CJS (không tree-shake được). Chấp nhận.
+
+---
+
+
+## 6. Quyết định còn mở
+
+| # | Vấn đề | Trạng thái | Kết luận |
 |---|---|---|---|
-| Q1 | 404 đang map thành `InvalidToken` (`BaseRequest.ts:137`) | (a) giữ nguyên; (b) đổi sang `NetworkError` — ai đang catch `InvalidToken` cho 404 sẽ đổi hành vi; (c) thêm `NotFound extends InvalidToken` — vừa đúng vừa không phá catch cũ | **(c)** |
-| Q2 | `BASE_URL` trỏ `bot-api.zapps.me`, có dấu hiệu sai host (`constants.ts:1`) | (a) giữ; (b) đổi, là behaviour change; (c) giữ default, thêm constant mới | cần bạn xác nhận host đúng từ tài liệu Zalo — tôi không kiểm chứng được nếu không có token |
-| Q3 | 69 trang docs máy dịch | (a) thêm `translate-google`, giữ máy dịch; (b) bỏ máy dịch, 34 trang viết tay song ngữ | **(b)** |
+| Q1 | 404 đang map thành `InvalidToken` | **Đã đóng** | Bản Python của chủ API cũng map 404 → `InvalidToken`, nên giữ nguyên là đúng hợp đồng. Đổi sang class mới chỉ làm lệch khỏi reference mà không được gì |
+| Q2 | `BASE_URL` trỏ `bot-api.zapps.me` | **Đã đóng** | `constants.py:17` của bản Python dùng đúng chuỗi đó → giá trị hiện tại đúng |
+| Q3 | 69 trang docs máy dịch | **Còn mở** | (a) thêm `translate-google`, giữ máy dịch; (b) bỏ máy dịch, 34 trang viết tay song ngữ. Khuyến nghị (b): 69 trang cho thư viện 2.400 dòng là quá nhiều bề mặt để lệch, và hiện 10 trang `docs/en` còn nguyên tiếng Việt |
 
 Ngoài ra: `WebhookResultModel`/`TestWebhookResultModel` trùng chức năng với `WebhookResult`/`TestWebhookResult` và chính là nguồn của U1. Giữ lại cả hai (không phá), nhưng sửa parser để cả hai chạy đúng.
 
 ---
 
-## 5. Không nằm trong phạm vi
+## 7. Không nằm trong phạm vi
 
 - Không publish npm, không tạo tag, không đụng `main`, không force-push.
 - Không xoá `Application`/`handlers`/`filters` — thay vào đó nối cho đúng và bổ sung API (E1–E4).
