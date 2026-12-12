@@ -56,6 +56,7 @@ export type {
   BotEventCallback,
   BotLogger,
   CommandCallback,
+  UpdateListener,
   CommandContext,
   DeleteChatKeyboardOptions,
   DeleteMessageOptions,

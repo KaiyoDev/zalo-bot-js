@@ -137,6 +137,8 @@ export type BotEvent =
   | "photo"
   | "sticker"
   | "voice"
+  | "file"
+  | "link"
   | "command";
 
 export type BotEventCallback = (
@@ -156,9 +158,12 @@ export type CommandCallback = (
 
 export type PollingState = "idle" | "starting" | "running" | "stopping";
 
+/** Called for every parsed update, including events that carry no message. */
+export type UpdateListener = (update: Update) => Promise<void> | void;
+
 export interface BotErrorContext {
   kind: "request_temporary" | "payload_parse" | "listener_user_code";
-  source: "polling" | "event_dispatch" | "text_listener" | "command_listener";
+  source: "polling" | "event_dispatch" | "update_listener" | "text_listener" | "command_listener";
   update?: Update;
   event?: BotEvent;
   command?: ParsedCommand;

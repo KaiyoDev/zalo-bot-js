@@ -42,6 +42,7 @@ import type {
   BotEventCallback,
   CommandContext,
   CommandCallback,
+  UpdateListener,
   PollingState,
   BotErrorContext,
   BotErrorHandler,
@@ -84,6 +85,7 @@ export type {
   BotEventCallback,
   CommandContext,
   CommandCallback,
+  UpdateListener,
   PollingState,
   BotErrorContext,
   BotErrorHandler,
@@ -102,6 +104,7 @@ export class Bot {
   private readonly eventListeners = new Map<BotEvent, EventListener[]>();
   private readonly textListeners: TextListener[] = [];
   private readonly commandListeners: CommandListener[] = [];
+  private readonly updateListeners: UpdateListener[] = [];
   private readonly errorHandlers: BotErrorHandler[] = [];
   private readonly logger: BotLogger;
   private pollingState: PollingState = "idle";
@@ -237,7 +240,8 @@ export class Bot {
       text,
       reply_to_message_id: options?.reply_to_message_id || undefined,
       parse_mode: options?.parse_mode,
-      text_styles: options?.text_styles,
+      // The API ignores text_styles when parse_mode is set, so never send both.
+      text_styles: options?.parse_mode ? undefined : options?.text_styles,
     }, options?.requestOptions);
   }
 
@@ -642,6 +646,25 @@ export class Bot {
     return this;
   }
 
+  /**
+   * Receives every parsed update, before listener dispatch. This is the only
+   * way to observe an event that carries no message, such as
+   * `message.unsupported.received`.
+   */
+  onUpdate(callback: UpdateListener): this {
+    this.updateListeners.push(callback);
+    return this;
+  }
+
+  offUpdate(callback: UpdateListener): this {
+    for (let index = this.updateListeners.length - 1; index >= 0; index -= 1) {
+      if (this.updateListeners[index] === callback) {
+        this.updateListeners.splice(index, 1);
+      }
+    }
+    return this;
+  }
+
   async processUpdate(update: Update | JsonObject): Promise<void> {
     const normalizedUpdate = update instanceof Update ? update : Update.fromApi(update, this);
 
@@ -652,8 +675,26 @@ export class Bot {
       this.nextUpdateOffset = normalizedUpdate.updateId + 1;
     }
 
+    if (normalizedUpdate) {
+      for (const listener of [...this.updateListeners]) {
+        try {
+          await listener(normalizedUpdate);
+        } catch (error) {
+          await this.reportError(error, {
+            kind: "listener_user_code",
+            source: "event_dispatch",
+            update: normalizedUpdate,
+            event: "message",
+          });
+        }
+      }
+    }
+
     if (!normalizedUpdate?.message) {
-      if (!(update instanceof Update)) {
+      // A payload with an event_name but no message is a real event (for
+      // example message.unsupported.received), not a parse failure. Only a
+      // payload we cannot read at all counts as one.
+      if (!(update instanceof Update) && !normalizedUpdate?.eventName) {
         await this.reportError(new Error("Unable to parse incoming update payload"), {
           kind: "payload_parse",
           source: "event_dispatch",
@@ -940,10 +981,16 @@ export class Bot {
           ? new Date(timestampValue)
           : new Date(),
       chat: new Chat(chatId, typeof data.chat_type === "string" ? data.chat_type : "direct"),
-      messageType: "CHAT_MESSAGE",
+      messageType: typeof result?.message_type === "string" ? result.message_type : "CHAT_MESSAGE",
       text: typeof data.text === "string" ? data.text : undefined,
+      caption: typeof data.caption === "string" ? data.caption : undefined,
       sticker: typeof data.sticker === "string" ? data.sticker : undefined,
+      stickerUrl: typeof result?.sticker_url === "string" ? result.sticker_url : undefined,
       photoUrl: typeof data.photo === "string" ? data.photo : undefined,
+      voiceUrl: typeof data.voice_url === "string" ? data.voice_url : undefined,
+      fileUrl: typeof data.file_url === "string" ? data.file_url : undefined,
+      fileName: typeof data.file_name === "string" ? data.file_name : undefined,
+      fileSize: typeof data.file_size === "number" ? data.file_size : undefined,
       raw: result,
     });
   }

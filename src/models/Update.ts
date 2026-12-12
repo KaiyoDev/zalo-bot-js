@@ -14,9 +14,15 @@ export interface WebhookEventResult {
   message?: JsonObject;
 }
 
+/**
+ * The webhook body Zalo posts is bare: `{ event_name, message }`. The envelope
+ * fields are still accepted because some transports hand over `{ ok, result }`.
+ */
 export interface WebhookPayload {
-  ok: boolean;
-  result: WebhookEventResult;
+  event_name?: string;
+  message?: JsonObject;
+  ok?: boolean;
+  result?: WebhookEventResult;
 }
 
 export class Update {
@@ -55,6 +61,14 @@ export class Update {
 
     if (this.message?.voiceUrl) {
       eventTypes.add("voice");
+    }
+
+    if (this.message?.fileUrl) {
+      eventTypes.add("file");
+    }
+
+    if (this.message?.linkUrl) {
+      eventTypes.add("link");
     }
 
     return [...eventTypes];

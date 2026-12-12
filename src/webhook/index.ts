@@ -1,5 +1,6 @@
 import { TextDecoder } from "node:util";
 import type { Bot } from "../core/Bot";
+import { ZaloError } from "../errors";
 import type { JsonObject } from "../types";
 
 /** Header Zalo sends on every webhook call. */
@@ -25,8 +26,11 @@ export interface WebhookResponseLike {
 }
 
 export interface WebhookHandlerOptions {
-  /** When set, requests without a matching `X-Bot-Api-Secret-Token` are rejected with 403. */
-  secretToken?: string;
+  /**
+   * Required. Zalo documents that every call carries `X-Bot-Api-Secret-Token`
+   * and that it must be verified before the payload is processed.
+   */
+  secretToken: string;
   /** Path the handler answers on. Defaults to `/webhook`. */
   path?: string;
   /** Reject bodies larger than this. Defaults to 1 MiB. */
@@ -101,7 +105,13 @@ export function readWebhookBody(
  * createServer(createWebhookHandler(bot, { secretToken: process.env.SECRET! })).listen(3000);
  * ```
  */
-export function createWebhookHandler(bot: Bot, options: WebhookHandlerOptions = {}) {
+export function createWebhookHandler(bot: Bot, options: WebhookHandlerOptions) {
+  if (typeof options.secretToken !== "string" || options.secretToken.length === 0) {
+    throw new ZaloError(
+      "createWebhookHandler requires a secretToken: Zalo sends it on every call and it must be verified.",
+    );
+  }
+
   const path = options.path ?? "/webhook";
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
 
@@ -117,10 +127,7 @@ export function createWebhookHandler(bot: Bot, options: WebhookHandlerOptions = 
       return;
     }
 
-    if (
-      options.secretToken !== undefined &&
-      !verifyWebhookSecret(request.headers[WEBHOOK_SECRET_HEADER], options.secretToken)
-    ) {
+    if (!verifyWebhookSecret(request.headers[WEBHOOK_SECRET_HEADER], options.secretToken)) {
       respond(response, 403, "unauthorized");
       return;
     }

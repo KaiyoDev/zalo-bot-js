@@ -5,6 +5,7 @@ export const DEFAULT_RETRY_DELAY_MS = 1000;
 
 export const ChatAction = {
   TYPING: "typing",
+  UPLOAD_PHOTO: "upload_photo",
 } as const;
 
 export type ChatAction = (typeof ChatAction)[keyof typeof ChatAction];

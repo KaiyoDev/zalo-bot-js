@@ -8,6 +8,7 @@ import {
   Bot,
   ZaloBot,
   Chat,
+  ChatAction,
   ChatMigrated,
   CommandHandler,
   Conflict,
@@ -1655,23 +1656,17 @@ async function main() {
   webhookServer.closeAllConnections();
   await new Promise<void>((resolve) => webhookServer.close(() => resolve()));
 
-  const openServer = createServer(createWebhookHandler(webhookBot));
-  await new Promise<void>((resolve) => openServer.listen(0, "127.0.0.1", resolve));
-  openServer.unref();
-  const openAddress = openServer.address();
-  const openPort = typeof openAddress === "object" && openAddress ? openAddress.port : 0;
-  await expectStatus(
-    "no secret configured",
-    () =>
-      fetch(`http://127.0.0.1:${openPort}/webhook`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: webhookPayload,
-      }),
-    200,
-  );
-  openServer.closeAllConnections();
-  await new Promise<void>((resolve) => openServer.close(() => resolve()));
+  // Zalo documents that the secret is sent on every call and must be verified,
+  // so the handler refuses to be built without one.
+  let unverifiedHandlerRejected = false;
+  try {
+    createWebhookHandler(webhookBot, { secretToken: "" });
+  } catch (error) {
+    unverifiedHandlerRejected = error instanceof ZaloError;
+  }
+  if (!unverifiedHandlerRejected) {
+    throw new Error("Expected createWebhookHandler to reject an empty secretToken");
+  }
 
   const webhookPayloadOf = async (call: (bot: Bot) => Promise<unknown>) => {
     const capture = new QueueRequest();
@@ -1879,6 +1874,125 @@ async function main() {
   const photoPayload = photoCapture.requests[0]?.data;
   if (photoPayload && "caption" in photoPayload) {
     throw new Error(`Expected an empty caption to be omitted, got ${JSON.stringify(photoPayload)}`);
+  }
+
+  if (ChatAction.UPLOAD_PHOTO !== "upload_photo") {
+    throw new Error("ChatAction should expose upload_photo");
+  }
+
+  const fileMessage = Message.fromApi({
+    message_id: "m-file-event",
+    date: Date.now(),
+    chat: { id: "chat-1", chat_type: "PRIVATE" },
+    file_url: "https://example.com/a.pdf",
+  });
+  const linkMessage = Message.fromApi({
+    message_id: "m-link-event",
+    date: Date.now(),
+    chat: { id: "chat-1", chat_type: "PRIVATE" },
+    link_url: "https://example.com/page",
+  });
+  if (!fileMessage || !linkMessage) {
+    throw new Error("Expected the file and link fixtures to parse");
+  }
+  if (!new Update(undefined, fileMessage).eventTypes.includes("file")) {
+    throw new Error("Expected a file message to produce the file event");
+  }
+  if (!new Update(undefined, linkMessage).eventTypes.includes("link")) {
+    throw new Error("Expected a link message to produce the link event");
+  }
+
+  const eventBot = new Bot("test-token", { request, pollingRequest, logger: quietLogger });
+  const eventHits: string[] = [];
+  eventBot.on("file", (message) => {
+    eventHits.push(`file:${message.messageId}`);
+  });
+  eventBot.on("link", (message) => {
+    eventHits.push(`link:${message.messageId}`);
+  });
+  await eventBot.processUpdate(new Update(undefined, fileMessage, undefined, "message.file.received"));
+  await eventBot.processUpdate(new Update(undefined, linkMessage, undefined, "message.link.received"));
+  if (eventHits.join(",") !== "file:m-file-event,link:m-link-event") {
+    throw new Error(`Expected file and link listeners to fire, got ${eventHits.join("|")}`);
+  }
+
+  // message.unsupported.received carries no message: it is a valid event, not a
+  // parse failure, and onUpdate is how you observe it.
+  const unsupportedBot = new Bot("test-token", { request, pollingRequest, logger: quietLogger });
+  const unsupportedErrors: string[] = [];
+  unsupportedBot.onError((_error, context) => {
+    unsupportedErrors.push(context.kind);
+  });
+  const observedEvents: string[] = [];
+  unsupportedBot.onUpdate((update) => {
+    observedEvents.push(update.eventName ?? "none");
+  });
+  await unsupportedBot.processUpdate({ event_name: "message.unsupported.received" });
+  if (unsupportedErrors.includes("payload_parse")) {
+    throw new Error("An unsupported-message event must not be reported as a parse error");
+  }
+  if (observedEvents[0] !== "message.unsupported.received") {
+    throw new Error(`Expected onUpdate to see the raw event, got ${observedEvents.join("|")}`);
+  }
+
+  const fallbackCapture2 = new QueueRequest();
+  fallbackCapture2.enqueue("sendFile", { message_id: "m-fb", date: 1700000000000, message_type: "CHAT_FILE" });
+  const fallbackBot2 = new Bot("test-token", {
+    request: fallbackCapture2,
+    pollingRequest: fallbackCapture2,
+    logger: quietLogger,
+  });
+  const fallbackSent = await fallbackBot2.sendFile("chat-9", "https://example.com/a.pdf", "a.pdf", "cap");
+  if (
+    fallbackSent.caption !== "cap" ||
+    fallbackSent.fileUrl !== "https://example.com/a.pdf" ||
+    fallbackSent.fileName !== "a.pdf" ||
+    fallbackSent.messageType !== "CHAT_FILE"
+  ) {
+    throw new Error(
+      `Expected the fallback message to keep caption/file fields, got ${JSON.stringify({
+        caption: fallbackSent.caption,
+        fileUrl: fallbackSent.fileUrl,
+        fileName: fallbackSent.fileName,
+        messageType: fallbackSent.messageType,
+      })}`,
+    );
+  }
+
+  const styleCapture = new QueueRequest();
+  styleCapture.enqueue("sendMessage", { message_id: "m-style", date: Date.now(), chat: { id: "chat-1", chat_type: "PRIVATE" } });
+  styleCapture.enqueue("sendMessage", { message_id: "m-style-2", date: Date.now(), chat: { id: "chat-1", chat_type: "PRIVATE" } });
+  const styleBot = new Bot("test-token", { request: styleCapture, pollingRequest: styleCapture, logger: quietLogger });
+  await styleBot.sendMessage("chat-1", "hi", { parse_mode: "markdown", text_styles: [{ start: 0, len: 2, st: ["bold"] }] });
+  await styleBot.sendMessage("chat-1", "hi", { text_styles: [{ start: 0, len: 2, st: ["bold"] }] });
+  const withMode = styleCapture.requests[0]?.data;
+  const withoutMode = styleCapture.requests[1]?.data;
+  if (withMode && "text_styles" in withMode) {
+    throw new Error("Expected text_styles to be dropped when parse_mode is set");
+  }
+  if (!withoutMode || !("text_styles" in withoutMode)) {
+    throw new Error("Expected text_styles to be sent when parse_mode is absent");
+  }
+
+  // A quota or validation error must not be retried.
+  const noRetryTransport = new ScriptedRequest([
+    { status: 200, body: JSON.stringify({ ok: false, error_code: 429, description: "Quota exceeded" }) },
+    { status: 200, body: JSON.stringify({ ok: true, result: true }) },
+  ]);
+  const noRetryBot = new Bot("test-token", {
+    request: noRetryTransport,
+    pollingRequest: noRetryTransport,
+    logger: quietLogger,
+  });
+  try {
+    await noRetryBot.deleteWebhook({
+      requestOptions: { retryPolicy: { maxAttempts: 3, baseDelayMs: 1, maxDelayMs: 2 } },
+    });
+  } catch {
+    // expected
+  }
+  if (noRetryTransport.statuses.length !== 1) {
+    throw new Error(`Expected a quota error not to be retried, got ${noRetryTransport.statuses.length} attempts`);
   }
 }
 
