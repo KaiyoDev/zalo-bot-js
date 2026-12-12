@@ -52,6 +52,7 @@ interface WebhookVerificationResult {
 interface WebhookResult {
   url: string;
   updatedAt?: number;           // milliseconds timestamp
+  updatedAtMs?: number;         // same value, named the same as on WebhookInfo
   verification?: WebhookVerificationResult;
   raw?: JsonObject;
 }

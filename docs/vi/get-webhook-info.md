@@ -24,9 +24,12 @@ Hàm trả về `Promise<WebhookInfo | undefined>`.
 interface WebhookInfo {
   url: string;
   updatedAt?: string;
+  updatedAtMs?: number;
   raw?: JsonObject;
 }
 ```
+
+`updatedAt` giữ nguyên dạng chuỗi như bản cũ để không phá code đang dùng. Muốn so sánh thời gian thì dùng `updatedAtMs`, và `WebhookResultModel` (kết quả `setWebhook`) cũng có đúng tên field đó.
 
 ## Ví dụ
 

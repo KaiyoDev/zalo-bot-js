@@ -24,6 +24,7 @@ import {
   Update,
   WEBHOOK_SECRET_HEADER,
   WebhookInfo,
+  WebhookResultModel,
   filters,
   getLanguage,
   t,
@@ -1723,6 +1724,58 @@ async function main() {
   const snakeWithoutSecret = await webhookPayloadOf((target) => target.setWebHook("https://example.com/hook"));
   if (snakeWithoutSecret && "secret_token" in snakeWithoutSecret) {
     throw new Error(`Expected setWebHook to omit an empty secret, got ${JSON.stringify(snakeWithoutSecret)}`);
+  }
+
+  const stubUrl = "https://example.com/hook";
+  const infoFromNumber = WebhookInfo.fromApi({ url: stubUrl, updated_at: 1749538250568 });
+  const infoFromString = WebhookInfo.fromApi({ url: stubUrl, updated_at: "1749538250568" });
+  const infoFromIso = WebhookInfo.fromApi({ url: stubUrl, updated_at: "2025-06-19T06:55:31.602Z" });
+  const infoEmpty = WebhookInfo.fromApi({ url: stubUrl, updated_at: "" });
+  const infoMissing = WebhookInfo.fromApi({ url: stubUrl });
+
+  if (infoFromNumber?.updatedAt !== "1749538250568" || infoFromNumber?.updatedAtMs !== 1749538250568) {
+    throw new Error(`Expected a numeric updated_at on WebhookInfo, got ${JSON.stringify([infoFromNumber?.updatedAt, infoFromNumber?.updatedAtMs])}`);
+  }
+  if (infoFromString?.updatedAt !== "1749538250568" || infoFromString?.updatedAtMs !== 1749538250568) {
+    throw new Error(`Expected a numeric string updated_at to be understood, got ${JSON.stringify([infoFromString?.updatedAt, infoFromString?.updatedAtMs])}`);
+  }
+  if (
+    infoFromIso?.updatedAt !== "2025-06-19T06:55:31.602Z" ||
+    infoFromIso?.updatedAtMs !== Date.parse("2025-06-19T06:55:31.602Z")
+  ) {
+    throw new Error(`Expected an ISO updated_at to keep its text and yield milliseconds, got ${JSON.stringify([infoFromIso?.updatedAt, infoFromIso?.updatedAtMs])}`);
+  }
+  if (infoEmpty?.updatedAt !== "" || infoEmpty?.updatedAtMs !== undefined) {
+    throw new Error(`Expected an empty updated_at to stay empty, got ${JSON.stringify([infoEmpty?.updatedAt, infoEmpty?.updatedAtMs])}`);
+  }
+  if (infoMissing?.updatedAt !== undefined || infoMissing?.updatedAtMs !== undefined) {
+    throw new Error("Expected a missing updated_at to stay undefined on WebhookInfo");
+  }
+
+  const resultFromNumber = WebhookResultModel.fromApi({ url: stubUrl, updated_at: 1749538250568 });
+  const resultFromString = WebhookResultModel.fromApi({ url: stubUrl, updated_at: "1749538250568" });
+  const resultMissing = WebhookResultModel.fromApi({ url: stubUrl });
+
+  if (resultFromNumber?.updatedAt !== 1749538250568 || resultFromNumber?.updatedAtMs !== 1749538250568) {
+    throw new Error(`Expected WebhookResultModel to expose updatedAt and updatedAtMs, got ${JSON.stringify([resultFromNumber?.updatedAt, resultFromNumber?.updatedAtMs])}`);
+  }
+  if (resultFromString?.updatedAt !== 1749538250568) {
+    throw new Error(`Expected WebhookResultModel to accept a numeric string timestamp, got ${JSON.stringify(resultFromString?.updatedAt)}`);
+  }
+  if (resultMissing?.updatedAt !== undefined || resultMissing?.updatedAtMs !== undefined) {
+    throw new Error("Expected a missing updated_at to stay undefined on WebhookResultModel");
+  }
+
+  const updatedCapture = new QueueRequest();
+  updatedCapture.enqueue("setWebhook", { url: stubUrl, updated_at: 1749538250568 });
+  const updatedBot = new Bot("test-token", {
+    request: updatedCapture,
+    pollingRequest: updatedCapture,
+    logger: quietLogger,
+  });
+  const setResult = await updatedBot.setWebhook(stubUrl);
+  if (setResult?.updatedAtMs !== 1749538250568) {
+    throw new Error(`Expected setWebhook to carry updatedAtMs, got ${String(setResult?.updatedAtMs)}`);
   }
 }
 

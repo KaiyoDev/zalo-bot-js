@@ -9,7 +9,9 @@ export interface WebhookVerificationResult {
 
 export interface WebhookResult {
   url: string;
+  /** Numeric form of `updated_at`, in milliseconds. Same value as `updatedAtMs`. */
   updatedAt?: number;
+  updatedAtMs?: number;
   verification?: WebhookVerificationResult;
   raw?: JsonObject;
 }
@@ -19,6 +21,8 @@ export class WebhookInfo {
     public readonly url: string,
     public readonly updatedAt?: string,
     public readonly raw?: JsonObject,
+    /** Same instant as `updatedAt`, as milliseconds. Use this to compare timestamps. */
+    public readonly updatedAtMs?: number,
   ) {}
 
   static fromApi(data?: JsonObject): WebhookInfo | undefined {
@@ -26,7 +30,8 @@ export class WebhookInfo {
       return undefined;
     }
 
-    return new WebhookInfo(data.url, timestampToString(data.updated_at), data);
+    const timestamp = parseTimestamp(data.updated_at);
+    return new WebhookInfo(data.url, timestamp.iso, data, timestamp.ms);
   }
 }
 
@@ -36,6 +41,8 @@ export class WebhookResultModel {
     public readonly updatedAt?: number,
     public readonly verification?: WebhookVerificationResult,
     public readonly raw?: JsonObject,
+    /** Same instant as `updatedAt`. Named the same on every webhook model. */
+    public readonly updatedAtMs?: number,
   ) {}
 
   static fromApi(data?: JsonObject): WebhookResultModel | undefined {
@@ -53,12 +60,9 @@ export class WebhookResultModel {
         }
       : undefined;
 
-    return new WebhookResultModel(
-      data.url,
-      typeof data.updated_at === "number" ? data.updated_at : undefined,
-      verification,
-      data,
-    );
+    const timestamp = parseTimestamp(data.updated_at);
+
+    return new WebhookResultModel(data.url, timestamp.ms, verification, data, timestamp.ms);
   }
 }
 
@@ -100,14 +104,34 @@ export class TestWebhookResultModel {
   }
 }
 
-function timestampToString(value: unknown): string | undefined {
+interface ParsedTimestamp {
+  iso?: string;
+  ms?: number;
+}
+
+/**
+ * `updated_at` arrives as milliseconds, but older payloads and hand-written
+ * fixtures also send it as a numeric string or an ISO date, so all three are
+ * accepted. A non-numeric string is kept verbatim and never loses its value.
+ */
+function parseTimestamp(value: unknown): ParsedTimestamp {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? { iso: String(value), ms: value } : {};
+  }
+
   if (typeof value === "string") {
-    return value;
+    if (value.length === 0) {
+      return { iso: "" };
+    }
+
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) {
+      return { iso: value, ms: numeric };
+    }
+
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? { iso: value, ms: parsed } : { iso: value };
   }
 
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return String(value);
-  }
-
-  return undefined;
+  return {};
 }

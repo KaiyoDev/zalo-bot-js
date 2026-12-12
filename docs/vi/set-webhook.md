@@ -52,6 +52,7 @@ interface WebhookVerificationResult {
 interface WebhookResult {
   url: string;
   updatedAt?: number;           // timestamp ms
+  updatedAtMs?: number;         // cùng giá trị, tên thống nhất với WebhookInfo
   verification?: WebhookVerificationResult;
   raw?: JsonObject;
 }
