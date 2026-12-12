@@ -4,15 +4,21 @@ import {
   ApiError,
   Application,
   ApplicationBuilder,
+  BadRequest,
   Bot,
   ZaloBot,
   Chat,
+  ChatMigrated,
   CommandHandler,
+  Conflict,
   DEFAULT_POLL_TIMEOUT_SECONDS,
   DEFAULT_RETRY_DELAY_MS,
   FetchRequest,
+  Forbidden,
+  InvalidToken,
   Message,
   MessageHandler,
+  NetworkError,
   Update,
   WebhookInfo,
   filters,
@@ -20,7 +26,7 @@ import {
 } from "../src";
 import type { JsonObject, RequestOptions } from "../src/types";
 import { BaseRequest, type RequestPayload } from "../src/request/BaseRequest";
-import { InvalidToken, RetryAfter, ZaloError } from "../src/errors";
+import { RetryAfter, ZaloError } from "../src/errors";
 
 class MockRequest extends BaseRequest {
   readonly readTimeout = 0;
@@ -1398,6 +1404,66 @@ async function main() {
   const fallbackMessage = await fallbackBot.sendMessage("chat-9", "hi");
   if (fallbackMessage.chat.type !== "direct") {
     throw new Error(`Expected the fallback chat type to stay "direct", got ${String(fallbackMessage.chat.type)}`);
+  }
+
+  // Parameter order of sendFile/replyFile matters: it mirrors the reference
+  // send_file(chat_id, file, file_name, caption), so a swap must fail here.
+  const replyFileCapture = new QueueRequest();
+  replyFileCapture.enqueue("sendFile", {
+    message_id: "m-reply-file",
+    date: Date.now(),
+    chat: { id: "chat-9", chat_type: "PRIVATE" },
+    file_url: "https://example.com/b.pdf",
+  });
+  const replyFileBot = new Bot("test-token", {
+    request: replyFileCapture,
+    pollingRequest: replyFileCapture,
+    logger: quietLogger,
+  });
+  const sourceMessage = new Message({
+    bot: replyFileBot,
+    messageId: "m-src",
+    date: new Date(),
+    chat: new Chat("chat-9", "PRIVATE"),
+    text: "hi",
+  });
+  const replyFileResult = await sourceMessage.replyFile("https://example.com/b.pdf", "b.pdf", "cap2");
+  const replyFileData = replyFileCapture.requests[0]?.data;
+  if (
+    replyFileResult.messageId !== "m-reply-file" ||
+    replyFileData?.file_url !== "https://example.com/b.pdf" ||
+    replyFileData?.file_name !== "b.pdf" ||
+    replyFileData?.caption !== "cap2"
+  ) {
+    throw new Error(`Expected replyFile to send file_url/file_name/caption in that order, got ${JSON.stringify(replyFileData)}`);
+  }
+
+  // Error mapping had no coverage at all, so a reordering in BaseRequest would
+  // have gone unnoticed.
+  const statusCases: Array<[number, string, new (...args: any[]) => Error]> = [
+    [401, JSON.stringify({ description: "unauthorized" }), InvalidToken],
+    [403, JSON.stringify({ description: "forbidden" }), Forbidden],
+    [400, JSON.stringify({ description: "bad request" }), BadRequest],
+    [409, JSON.stringify({ description: "conflict" }), Conflict],
+    [502, JSON.stringify({ description: "bad gateway" }), NetworkError],
+    [400, JSON.stringify({ description: "migrated", parameters: { migrate_to_chat_id: 99 } }), ChatMigrated],
+  ];
+  for (const [status, body, expected] of statusCases) {
+    const mappingTransport = new ScriptedRequest([{ status, body }]);
+    const mappingBot = new Bot("test-token", {
+      request: mappingTransport,
+      pollingRequest: mappingTransport,
+      logger: quietLogger,
+    });
+    let mappedError: unknown;
+    try {
+      await mappingBot.deleteWebhook();
+    } catch (error) {
+      mappedError = error;
+    }
+    if (!(mappedError instanceof expected)) {
+      throw new Error(`Expected HTTP ${status} to raise ${expected.name}, got ${String(mappedError)}`);
+    }
   }
 }
 

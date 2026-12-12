@@ -1,7 +1,8 @@
 // Verifies the published entry point loads and exposes the documented surface.
-// Runs against dist/, so it catches a broken build layout, not just broken source.
-// The ESM check matters: 0.2.3 could not be imported at all from ESM.
-const sdk = require("../dist/index.js");
+// Both loaders resolve through the package name, so this goes through the
+// "exports" map: removing either condition makes it fail, which is exactly the
+// class of bug 0.2.3 shipped for ESM consumers.
+const sdk = require("zalo-bot-js");
 
 const transport = {
   initialize: async () => {},
@@ -41,6 +42,24 @@ const requiredExports = [
   "t",
 ];
 
+const requiredMethods = [
+  "command",
+  "off",
+  "offCommand",
+  "offText",
+  "on",
+  "onText",
+  "once",
+  "onceText",
+  "processUpdate",
+  "sendFile",
+  "sendMessage",
+  "setWebHook",
+  "setWebhook",
+  "startPolling",
+  "stopPolling",
+];
+
 function checkCommonJs() {
   const missing = requiredExports.filter((name) => sdk[name] === undefined);
   if (missing.length > 0) {
@@ -48,24 +67,6 @@ function checkCommonJs() {
   }
 
   const bot = new sdk.Bot({ token: "test-token", request: transport, pollingRequest: transport });
-
-  const requiredMethods = [
-    "command",
-    "off",
-    "offCommand",
-    "offText",
-    "on",
-    "onText",
-    "once",
-    "onceText",
-    "processUpdate",
-    "sendFile",
-    "sendMessage",
-    "setWebHook",
-    "setWebhook",
-    "startPolling",
-    "stopPolling",
-  ];
 
   const missingMethods = requiredMethods.filter((name) => typeof bot[name] !== "function");
   if (missingMethods.length > 0) {
@@ -84,8 +85,6 @@ function checkCommonJs() {
 }
 
 async function checkEsm() {
-  // Resolve through the package name, not a relative path: this goes through
-  // the "exports" map, which is exactly what broke ESM consumers in 0.2.3.
   const namespace = await import("zalo-bot-js");
 
   const missing = requiredExports.filter((name) => namespace[name] === undefined);
@@ -101,10 +100,20 @@ async function checkEsm() {
 async function main() {
   checkCommonJs();
   await checkEsm();
-  console.log("smoke ok");
 }
 
-void main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+const watchdog = setTimeout(() => {
+  console.error("smoke did not finish within 15s: a pending promise never resolved");
+  process.exit(1);
+}, 15_000);
+
+void main()
+  .then(() => {
+    clearTimeout(watchdog);
+    console.log("smoke ok");
+  })
+  .catch((error) => {
+    clearTimeout(watchdog);
+    console.error(error);
+    process.exitCode = 1;
+  });
