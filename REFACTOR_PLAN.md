@@ -13,7 +13,7 @@
 | 2 — Lỗi ổn định B1–B10 | **Xong 10/10** | B1 lưới an toàn (`888c11f`); B2, B3, B4 (`e638415`); B5, B6, B9, B10 + rò token (`af7b155`); B7, B8 (`39ee5f6`). Mỗi lỗi có test fail trước khi sửa; B7/B8 dùng HTTP server cục bộ và mutation test để chứng minh |
 | 3 — Lỗi sử dụng U1–U6 + additive E1–E8 | **Xong (E7 bỏ có lý do)** | U1–U6 + `exports` (`078832c`); đối chiếu bản Python (`1820066`); E1–E4 (`e5dfcd4`); E5, E6, E8 (`c387ee5`). Mọi mục đều có bảng đối chiếu code cũ vs mới. **E7 (ChatType) bỏ**: bản Python không có enum chat type, bằng chứng duy nhất là chuỗi `"PRIVATE"` trong fixture test — đoán literal sẽ tệ hơn là để nguyên |
 | 4 — Chẻ `Bot.ts` | Chưa | |
-| 5 — Đóng gói và docs | Chưa | |
+| 5 — Đóng gói và docs | **Đóng gói xong, docs chưa** | `a48a15a`. `npm pack` từ 64 file (18 file rác) xuống **46 file**: 42 file thư viện + LICENSE + 2 README + package.json. Entry point chuyển `dist/src/index.js` → `dist/index.js`; an toàn vì `exports` map đã chặn deep import sẵn (đã kiểm: `ERR_PACKAGE_PATH_NOT_EXPORTED`). `tsconfig` tách ba: editor (`noEmit`), build (`src` → `dist`), test (`dist-test`, gitignored). `engines: node >=18`, bỏ `lib: DOM`, hạ `@types/node` 25 → 18 cho khớp runtime. `node -e` smoke thành [`test/smoke.cjs`](test/smoke.cjs) có assert danh sách export. Đã pack + cài thử: `require`, `import`, `require('zalo-bot-js/package.json')` đều chạy. **Còn lại:** TSDoc cho 86 export và quyết định Q3 (bỏ hay giữ máy dịch docs) |
 
 Ghi chú Pha 1: `package-lock.json` bị lệch phiên bản (0.2.1 so với package.json 0.2.3) nên `npm ci` sẽ từ chối; đã đồng bộ lại, 2 dòng.
 
