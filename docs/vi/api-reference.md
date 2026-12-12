@@ -18,6 +18,7 @@ Nếu bạn mới bắt đầu, hãy đọc [Bắt đầu nhanh](./getting-start
 - [sendPhoto](./send-photo.md)
 - [sendSticker](./send-sticker.md)
 - [sendVoice](./send-voice.md)
+- [sendFile](./send-file.md)
 - [sendChatAction](./send-chat-action.md)
 
 ## Nhóm webhook

@@ -8,10 +8,12 @@ This page describes the `sendPhoto()` function in `zalo-bot-js`, used to send a 
 sendPhoto(
   chatId: string,
   caption: string,
-  photo: string,
+  photo: string | FileInput,
   options?: { reply_to_message_id?: string },
 ): Promise<Message>
 ```
+
+`photo` accepts a URL or a `FileInput` (`{ data: Uint8Array; filename: string; contentType?: string }`). With a `FileInput` the SDK posts `multipart/form-data` under `photo`; with a URL it posts `photo` in a JSON body.
 
 ## When to use it
 

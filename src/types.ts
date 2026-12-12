@@ -62,3 +62,22 @@ export interface RequestOptions {
   retryPolicy?: RetryPolicy;
   hooks?: RequestHooks;
 }
+
+/**
+ * A local file to upload. The API accepts a URL string or a file for `photo`,
+ * `voice` and `file`; pass this shape to upload bytes instead of a URL.
+ */
+export interface FileInput {
+  data: Uint8Array;
+  filename: string;
+  contentType?: string;
+}
+
+export function isFileInput(value: unknown): value is FileInput {
+  if (!value || typeof value !== "object") {
+    return false;
+  }
+
+  const candidate = value as Partial<FileInput>;
+  return candidate.data instanceof Uint8Array && typeof candidate.filename === "string";
+}

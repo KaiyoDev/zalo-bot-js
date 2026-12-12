@@ -10,10 +10,12 @@ Nếu bạn cần gửi ảnh minh họa, ảnh sản phẩm hoặc ảnh phản
 sendPhoto(
   chatId: string,
   caption: string,
-  photo: string,
+  photo: string | FileInput,
   options?: { reply_to_message_id?: string },
 ): Promise<Message>
 ```
+
+`photo` nhận URL hoặc `FileInput` (`{ data: Uint8Array; filename: string; contentType?: string }`). Với `FileInput`, SDK gửi `multipart/form-data` ở trường `photo`; với URL, trường là `photo` trong body JSON.
 
 ## Khi nào nên dùng
 
@@ -27,7 +29,7 @@ sendPhoto(
 | --- | --- | --- | --- |
 | `chatId` | `string` | Có | ID người nhận hoặc cuộc trò chuyện |
 | `caption` | `string` | Có | Chú thích đi kèm ảnh |
-| `photo` | `string` | Có | URL hoặc giá trị ảnh mà Bot API chấp nhận |
+| `photo` | `string \| FileInput` | Có | URL hoặc giá trị ảnh mà Bot API chấp nhận |
 | `options.reply_to_message_id` | `string` | Không | ID message cần reply |
 
 ## Giá trị trả về

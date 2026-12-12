@@ -1994,6 +1994,71 @@ async function main() {
   if (noRetryTransport.statuses.length !== 1) {
     throw new Error(`Expected a quota error not to be retried, got ${noRetryTransport.statuses.length} attempts`);
   }
+
+  // Uploads: photo/voice/file may be a URL string or a local file (multipart).
+  const captured: Array<{ contentType?: string; body: string }> = [];
+  const uploadServer = createServer((request, response) => {
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk) => chunks.push(Buffer.from(chunk as Buffer)));
+    request.on("end", () => {
+      captured.push({
+        contentType: request.headers["content-type"],
+        body: Buffer.concat(chunks).toString("utf8"),
+      });
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          ok: true,
+          result: { message_id: "m-upload", date: Date.now(), chat: { id: "chat-1", chat_type: "PRIVATE" } },
+        }),
+      );
+    });
+  });
+  await new Promise<void>((resolve) => uploadServer.listen(0, "127.0.0.1", resolve));
+  uploadServer.unref();
+  const uploadAddress = uploadServer.address();
+  const uploadPort = typeof uploadAddress === "object" && uploadAddress ? uploadAddress.port : 0;
+  const uploadBot = new Bot({
+    token: "test-token",
+    baseUrl: `http://127.0.0.1:${uploadPort}`,
+    logger: quietLogger,
+  });
+
+  const sampleFile = { data: new Uint8Array([1, 2, 3, 4]), filename: "p.png", contentType: "image/png" };
+
+  await uploadBot.sendPhoto("chat-1", "cap", sampleFile);
+  const photoUpload = captured[0];
+  if (!photoUpload?.contentType?.startsWith("multipart/form-data")) {
+    throw new Error(`Expected sendPhoto with a file to use multipart, got ${String(photoUpload?.contentType)}`);
+  }
+  if (
+    !photoUpload.body.includes('name="photo"') ||
+    !photoUpload.body.includes('filename="p.png"') ||
+    !photoUpload.body.includes('name="caption"')
+  ) {
+    throw new Error(`Expected the photo part, filename and caption in the body, got ${photoUpload.body.slice(0, 200)}`);
+  }
+
+  await uploadBot.sendVoice("chat-1", { data: new Uint8Array([9]), filename: "v.aac", contentType: "audio/aac" });
+  if (!captured[1]?.body.includes('name="voice"')) {
+    throw new Error(`Expected sendVoice with a file to send a voice part, got ${String(captured[1]?.body).slice(0, 200)}`);
+  }
+
+  await uploadBot.sendFile("chat-1", { data: new Uint8Array([7]), filename: "a.pdf" }, "a.pdf", "cap");
+  if (!captured[2]?.body.includes('name="file"')) {
+    throw new Error(`Expected sendFile with a file to send a file part, got ${String(captured[2]?.body).slice(0, 200)}`);
+  }
+  if (captured[2]?.body.includes('name="file_url"')) {
+    throw new Error("Expected the upload form to omit file_url");
+  }
+
+  await uploadBot.sendMessage("chat-1", "plain");
+  if (captured[3]?.contentType !== "application/json") {
+    throw new Error(`Expected a plain call to stay JSON, got ${String(captured[3]?.contentType)}`);
+  }
+
+  uploadServer.closeAllConnections();
+  await new Promise<void>((resolve) => uploadServer.close(() => resolve()));
 }
 
 const watchdog = setTimeout(() => {

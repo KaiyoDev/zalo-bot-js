@@ -88,7 +88,9 @@ export type {
 } from "./core/Bot";
 export type { Filter } from "./filters";
 export type { Handler, HandlerCallback } from "./handlers/BaseHandler";
+export { isFileInput } from "./types";
 export type {
+  FileInput,
   JsonObject,
   JsonValue,
   RequestAttemptContext,

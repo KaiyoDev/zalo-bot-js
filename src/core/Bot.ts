@@ -9,6 +9,7 @@ import { WebhookInfo, WebhookResultModel, type WebhookResult, TestWebhookResultM
 import { BaseRequest, type RequestPayload } from "../request/BaseRequest";
 import { FetchRequest } from "../request/FetchRequest";
 import type { JsonObject, RequestOptions } from "../types";
+import { isFileInput, type FileInput } from "../types";
 
 import type {
   BotConfig,
@@ -247,14 +248,17 @@ export class Bot {
 
   async sendFile(
     chatId: string,
-    fileUrl: string,
+    file: string | FileInput,
     fileName = "",
     caption = "",
     options?: SendMessageOptions,
   ): Promise<Message> {
+    // A URL goes in file_url; a local file goes in file as a multipart part.
+    const media = isFileInput(file) ? { file } : { file_url: file };
+
     return this.sendMessageLike("sendFile", {
       chat_id: chatId,
-      file_url: fileUrl,
+      ...media,
       file_name: fileName || undefined,
       caption: caption || undefined,
       reply_to_message_id: options?.reply_to_message_id || undefined,
@@ -264,7 +268,7 @@ export class Bot {
   async sendPhoto(
     chatId: string,
     caption: string,
-    photo: string,
+    photo: string | FileInput,
     options?: SendPhotoOptions,
   ): Promise<Message> {
     return this.sendMessageLike("sendPhoto", {
@@ -289,13 +293,16 @@ export class Bot {
 
   async sendVoice(
     chatId: string,
-    voiceUrl: string,
+    voice: string | FileInput,
     options?: SendVoiceOptions,
   ): Promise<Message> {
+    // A URL goes in voice_url; a local file goes in voice as a multipart part.
+    const media = isFileInput(voice) ? { voice } : { voice_url: voice };
+
     return this.sendMessageLike("sendVoice", {
       chat_id: chatId,
-      voice_url: voiceUrl,
-      reply_to_message_id: options?.reply_to_message_id,
+      ...media,
+      reply_to_message_id: options?.reply_to_message_id || undefined,
     }, options?.requestOptions);
   }
 

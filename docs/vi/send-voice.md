@@ -9,10 +9,12 @@ Trang này mô tả hàm `sendVoice()` trong `zalo-bot-js`, dùng để gửi ti
 ```ts
 sendVoice(
   chatId: string,
-  voiceUrl: string,
+  voice: string | FileInput,
   options?: SendVoiceOptions,
 ): Promise<Message>
 ```
+
+`voice` nhận URL hoặc `FileInput`. Với `FileInput`, SDK gửi `multipart/form-data` ở trường `voice`; với URL, trường là `voice_url` trong body JSON.
 
 ## Khi nào nên dùng
 
@@ -25,7 +27,7 @@ sendVoice(
 | Tham số | Kiểu dữ liệu | Bắt buộc | Mô tả |
 | --- | --- | --- | --- |
 | `chatId` | `string` | Có | ID người nhận (chỉ 1-1) |
-| `voiceUrl` | `string` | Có | URL tệp âm thanh (phải định dạng `.aac`) |
+| `voice` | `string | FileInput` | Có | URL HTTPS (`.aac`) hoặc tệp trên máy chạy bot |
 | `options.reply_to_message_id` | `string` | Không | ID tin nhắn cần reply |
 | `options.requestOptions` | `RequestOptions` | Không | Tuỳ chọn request nâng cao |
 

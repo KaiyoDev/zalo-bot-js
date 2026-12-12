@@ -9,10 +9,12 @@ This page describes the `sendVoice()` function in `zalo-bot-js`, used to send a 
 ```ts
 sendVoice(
   chatId: string,
-  voiceUrl: string,
+  voice: string | FileInput,
   options?: SendVoiceOptions,
 ): Promise<Message>
 ```
+
+`voice` accepts a URL or a `FileInput`. With a `FileInput` the SDK posts `multipart/form-data` under `voice`; with a URL it posts `voice_url` in a JSON body.
 
 ## When to use it
 
@@ -25,7 +27,7 @@ sendVoice(
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `chatId` | `string` | Yes | ID of the recipient (1-on-1 only) |
-| `voiceUrl` | `string` | Yes | URL to the audio file (must be `.aac` format) |
+| `voice` | `string | FileInput` | Yes | An HTTPS URL (:file:`.aac`) or a file on the bot host |
 | `options.reply_to_message_id` | `string` | No | Message ID to reply to |
 | `options.requestOptions` | `RequestOptions` | No | Advanced request options |
 

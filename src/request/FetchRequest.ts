@@ -1,5 +1,6 @@
 import { TimedOut, NetworkError } from "../errors";
 import type { RequestOptions } from "../types";
+import { isFileInput } from "../types";
 import { BaseRequest, type RequestPayload, type TransportResponse } from "./BaseRequest";
 
 export interface FetchRequestConfig {
@@ -39,13 +40,21 @@ export class FetchRequest extends BaseRequest {
     const merged = mergeSignals(options?.signal, timeoutController?.signal);
 
     try {
+      const hasUpload = data !== undefined && Object.values(data).some(isFileInput);
       const response = await fetch(url, {
         method,
-        headers: {
-          "Content-Type": "application/json",
-          "User-Agent": "zalo-bot-js",
-        },
-        body: method === "POST" ? JSON.stringify(this.compactPayload(data)) : undefined,
+        headers: hasUpload
+          ? { "User-Agent": "zalo-bot-js" }
+          : {
+              "Content-Type": "application/json",
+              "User-Agent": "zalo-bot-js",
+            },
+        body:
+          method !== "POST"
+            ? undefined
+            : hasUpload
+              ? buildFormData(data as RequestPayload)
+              : JSON.stringify(this.compactPayload(data)),
         signal: merged.signal,
       });
 
@@ -138,4 +147,26 @@ function mergeSignals(
   signalA.addEventListener("abort", abort, { once: true });
   signalB.addEventListener("abort", abort, { once: true });
   return { signal: controller.signal, cleanup: detach };
+}
+
+function buildFormData(data: RequestPayload): FormData {
+  const form = new FormData();
+
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined || value === null) {
+      continue;
+    }
+
+    if (isFileInput(value)) {
+      const blob = new Blob([value.data], { type: value.contentType ?? "application/octet-stream" });
+      form.append(key, blob, value.filename);
+      continue;
+    }
+
+    // The API rejects JSON-encoded strings in a form body, so strings go raw
+    // and everything else keeps its JSON form.
+    form.append(key, typeof value === "string" ? value : JSON.stringify(value));
+  }
+
+  return form;
 }

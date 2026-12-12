@@ -18,6 +18,7 @@ If you are just getting started, read [Getting started](./getting-started.md) fi
 - [sendPhoto](./send-photo.md)
 - [sendSticker](./send-sticker.md)
 - [sendVoice](./send-voice.md)
+- [sendFile](./send-file.md)
 - [sendChatAction](./send-chat-action.md)
 
 ## Webhook group
