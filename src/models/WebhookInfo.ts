@@ -124,13 +124,22 @@ function parseTimestamp(value: unknown): ParsedTimestamp {
       return { iso: "" };
     }
 
-    const numeric = Number(value);
-    if (Number.isFinite(numeric)) {
-      return { iso: value, ms: numeric };
+    // Only plain digits are a timestamp. Number() would turn " ", "0x10" and
+    // " 123 " into 0, 16 and 123, which are not the instants they look like.
+    if (/^-?\d+$/.test(value)) {
+      return { iso: value, ms: Number(value) };
     }
 
-    const parsed = Date.parse(value);
-    return Number.isFinite(parsed) ? { iso: value, ms: parsed } : { iso: value };
+    // Only a real date shape goes to Date.parse: it would otherwise read " 123 "
+    // as the year 123 and hand back a large negative instant.
+    if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
+      const parsed = Date.parse(value);
+      if (Number.isFinite(parsed)) {
+        return { iso: value, ms: parsed };
+      }
+    }
+
+    return { iso: value };
   }
 
   return {};

@@ -1766,6 +1766,19 @@ async function main() {
     throw new Error("Expected a missing updated_at to stay undefined on WebhookResultModel");
   }
 
+  const infoWhitespace = WebhookInfo.fromApi({ url: stubUrl, updated_at: " " });
+  if (infoWhitespace?.updatedAt !== " " || infoWhitespace?.updatedAtMs !== undefined) {
+    throw new Error(`Expected a whitespace timestamp to stay text, got ${JSON.stringify([infoWhitespace?.updatedAt, infoWhitespace?.updatedAtMs])}`);
+  }
+  const resultHex = WebhookResultModel.fromApi({ url: stubUrl, updated_at: "0x10" });
+  if (resultHex?.updatedAt !== undefined || resultHex?.updatedAtMs !== undefined) {
+    throw new Error(`Expected a hex string not to be read as a timestamp, got ${JSON.stringify([resultHex?.updatedAt, resultHex?.updatedAtMs])}`);
+  }
+  const resultPadded = WebhookResultModel.fromApi({ url: stubUrl, updated_at: " 123 " });
+  if (resultPadded?.updatedAt !== undefined) {
+    throw new Error(`Expected a padded number not to be read as a timestamp, got ${JSON.stringify(resultPadded?.updatedAt)}`);
+  }
+
   const updatedCapture = new QueueRequest();
   updatedCapture.enqueue("setWebhook", { url: stubUrl, updated_at: 1749538250568 });
   const updatedBot = new Bot("test-token", {
