@@ -12,7 +12,7 @@
 | 1 — Lưới an toàn | **Xong** | `npm test` in `bot api ok` (trước: im lặng, exit 0). Mutation 1 (sai kỳ vọng dispatch) → exit 1. Mutation 2 (bỏ fixture getUpdates) → pass, chứng minh `abort` đã đánh thức được `post`. Mutation 3 (bỏ `stopPolling`) → watchdog exit 1 sau 1 s. Thêm `.github/workflows/ci.yml` |
 | 2 — Lỗi ổn định B1–B10 | **Xong 10/10** | B1 lưới an toàn (`888c11f`); B2, B3, B4 (`e638415`); B5, B6, B9, B10 + rò token (`af7b155`); B7, B8 (`39ee5f6`). Mỗi lỗi có test fail trước khi sửa; B7/B8 dùng HTTP server cục bộ và mutation test để chứng minh |
 | 3 — Lỗi sử dụng U1–U6 + additive E1–E8 | **Xong (E7 bỏ có lý do)** | U1–U6 + `exports` (`078832c`); đối chiếu bản Python (`1820066`); E1–E4 (`e5dfcd4`); E5, E6, E8 (`c387ee5`). Mọi mục đều có bảng đối chiếu code cũ vs mới. **E7 (ChatType) bỏ**: bản Python không có enum chat type, bằng chứng duy nhất là chuỗi `"PRIVATE"` trong fixture test — đoán literal sẽ tệ hơn là để nguyên |
-| 4 — Chẻ `Bot.ts` | Chưa | |
+| 4 — Chẻ `Bot.ts` | **Một phần** | `af56be7`: tách 38 khai báo type → `src/core/options.ts`, 10 helper module-level → `src/core/helpers.ts`. `Bot.ts` 1139 → 862 dòng. Chứng minh không phá: export list (33 value), 10 error class và `Object.getOwnPropertyNames` của cả 15 class prototype **giống hệt** trước/sau; `bot-api.ts` xanh mà không sửa một assert nào. **Chưa làm:** tách thân 24 endpoint sang `api/*.ts` (xem ghi chú dưới) |
 | 5 — Đóng gói và docs | **Đóng gói xong, docs chưa** | `a48a15a`. `npm pack` từ 64 file (18 file rác) xuống **46 file**: 42 file thư viện + LICENSE + 2 README + package.json. Entry point chuyển `dist/src/index.js` → `dist/index.js`; an toàn vì `exports` map đã chặn deep import sẵn (đã kiểm: `ERR_PACKAGE_PATH_NOT_EXPORTED`). `tsconfig` tách ba: editor (`noEmit`), build (`src` → `dist`), test (`dist-test`, gitignored). `engines: node >=18`, bỏ `lib: DOM`, hạ `@types/node` 25 → 18 cho khớp runtime. `node -e` smoke thành [`test/smoke.cjs`](test/smoke.cjs) có assert danh sách export. Đã pack + cài thử: `require`, `import`, `require('zalo-bot-js/package.json')` đều chạy. **Còn lại:** TSDoc cho 86 export và quyết định Q3 (bỏ hay giữ máy dịch docs) |
 
 Ghi chú Pha 1: `package-lock.json` bị lệch phiên bản (0.2.1 so với package.json 0.2.3) nên `npm ci` sẽ từ chối; đã đồng bộ lại, 2 dòng.
@@ -117,7 +117,13 @@ Mỗi lỗi một commit + một test. Thứ tự theo mức nguy hiểm: B2, B3
 - E1–E8: chỉ thêm, không sửa chữ ký cũ.
 - **DoD**: test mới cho từng mục; không export nào bị đổi tên.
 
-### Pha 4 — Chẻ `Bot.ts` (M1–M6)
+### Pha 4 — Chẻ `Bot.ts` (làm một phần, có chủ ý dừng)
+Đã xong: `options.ts` (38 type), `helpers.ts` (10 helper). `Bot.ts` 1139 → 862.
+Chưa làm: tách thân 24 endpoint sang `api/*.ts`. Lý do dừng: mỗi method phải viết lại thân, và mỗi thân là một chỗ có thể gõ sai một key payload (`voice_url` thành `voice`, `file_name` thành `filename`) mà `tsc` không bắt được vì payload là `RequestPayload` mở. Muốn làm phải kèm test khẳng định đúng key của từng endpoint trước, rồi mới chuyển. Khi làm, cổng chặn là: export list + `getOwnPropertyNames` của 15 prototype giống hệt, và `bot-api.ts` xanh không sửa assert.
+
+
+Khi làm tiếp, các nguyên tắc đã chốt:
+
 - Cấu trúc đích giữ nguyên `Bot` là **một class duy nhất** (instanceof, subclass, `ZaloBot` alias phải nguyên vẹn).
 - Tách theo collaborator gọi public method:
   - `src/runtime/Poller.ts` — nhận `bot`, gọi `bot.getUpdates()`, `bot.processUpdate()`, `bot.shutdown()`, `bot.initialize()`.
