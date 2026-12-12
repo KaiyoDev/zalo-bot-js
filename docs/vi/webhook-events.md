@@ -141,6 +141,42 @@ Thông tin cuộc trò chuyện:
 - **Tin nhắn thoại**: Chỉ hỗ trợ định dạng `.aac`. Chỉ gửi được trong chat 1-1, không hỗ trợ nhóm.
 - **Rate limiting**: API `testWebhook()` bị giới hạn số lần gọi mỗi ngày cho mỗi bot.
 
+## Dựng endpoint bằng helper
+
+`createWebhookHandler()` làm đúng phần việc mà trang này dặn bạn tự làm: kiểm tra header `X-Bot-Api-Secret-Token`, đọc body, parse JSON, gọi `processUpdate` và trả mã trạng thái.
+
+```ts
+import { createServer } from "node:http";
+import { Bot, createWebhookHandler } from "zalo-bot-js";
+
+const bot = new Bot({ token: process.env.ZALO_BOT_TOKEN! });
+bot.on("message", async (message) => {
+  await message.replyText(`Nhận: ${message.text ?? message.messageId}`);
+});
+
+createServer(
+  createWebhookHandler(bot, {
+    secretToken: process.env.ZALO_BOT_SECRET!,
+    onError: (error) => console.error("webhook", error),
+  }),
+).listen(3000);
+```
+
+Hành vi mặc định:
+
+| Tình huống | Mã trả về |
+| --- | --- |
+| `POST /webhook` hợp lệ | `200` |
+| Sai hoặc thiếu secret | `403` |
+| Sai path, hoặc không phải `POST` | `404` |
+| Body không phải JSON object | `400` |
+| Body vượt `maxBodyBytes` (mặc định 1 MiB) | `413` |
+| `processUpdate` ném lỗi | `500` |
+
+`verifyWebhookSecret()` và `readWebhookBody()` được export riêng nếu bạn dùng framework khác. Handler nhận `req`/`res` theo dạng cấu trúc, nên `node:http` và Express đều dùng được.
+
+> Không truyền `secretToken` thì bước kiểm tra header bị bỏ qua. Chỉ làm vậy khi đã có lớp xác thực khác phía trước.
+
 ## Gỡ lỗi
 
 Nếu không nhận được sự kiện:

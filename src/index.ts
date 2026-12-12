@@ -32,6 +32,17 @@ export { User } from "./models/User";
 export { WebhookInfo, WebhookResultModel, TestWebhookResultModel } from "./models/WebhookInfo";
 export { BaseRequest } from "./request/BaseRequest";
 export { FetchRequest } from "./request/FetchRequest";
+export {
+  WEBHOOK_SECRET_HEADER,
+  createWebhookHandler,
+  readWebhookBody,
+  verifyWebhookSecret,
+} from "./webhook";
+export type {
+  WebhookHandlerOptions,
+  WebhookRequestLike,
+  WebhookResponseLike,
+} from "./webhook";
 export type { MessageKey, SupportedLanguage } from "./i18n/messages";
 export type { MessageInit } from "./models/Message";
 export type { RequestPayload, TransportResponse } from "./request/BaseRequest";

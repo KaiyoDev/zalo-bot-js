@@ -1,0 +1,166 @@
+import { TextDecoder } from "node:util";
+import type { Bot } from "../core/Bot";
+import type { JsonObject } from "../types";
+
+/** Header Zalo sends on every webhook call. */
+export const WEBHOOK_SECRET_HEADER = "x-bot-api-secret-token";
+
+const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
+
+/** The slice of an incoming request this module needs. `node:http` and Express both satisfy it. */
+export interface WebhookRequestLike {
+  method?: string;
+  url?: string;
+  headers: Record<string, string | string[] | undefined>;
+  on(event: "data", listener: (chunk: unknown) => void): unknown;
+  on(event: "end", listener: () => void): unknown;
+  on(event: "error", listener: (error: unknown) => void): unknown;
+}
+
+/** The slice of a response this module needs. */
+export interface WebhookResponseLike {
+  statusCode: number;
+  setHeader?(name: string, value: string): unknown;
+  end(chunk?: string): unknown;
+}
+
+export interface WebhookHandlerOptions {
+  /** When set, requests without a matching `X-Bot-Api-Secret-Token` are rejected with 403. */
+  secretToken?: string;
+  /** Path the handler answers on. Defaults to `/webhook`. */
+  path?: string;
+  /** Reject bodies larger than this. Defaults to 1 MiB. */
+  maxBodyBytes?: number;
+  /** Called for rejected or failed requests, so the caller can log them. */
+  onError?: (error: unknown, request: WebhookRequestLike) => void;
+}
+
+/**
+ * Compares the secret header with the configured token without leaking length
+ * or content through timing.
+ */
+export function verifyWebhookSecret(
+  headerValue: string | string[] | undefined,
+  secretToken: string,
+): boolean {
+  const received = Array.isArray(headerValue) ? headerValue[0] : headerValue;
+  if (!received || secretToken.length === 0) {
+    return false;
+  }
+
+  let mismatch = received.length === secretToken.length ? 0 : 1;
+  const length = Math.max(received.length, secretToken.length);
+  for (let index = 0; index < length; index += 1) {
+    mismatch |= (received.charCodeAt(index) || 0) ^ (secretToken.charCodeAt(index) || 0);
+  }
+
+  return mismatch === 0;
+}
+
+/** Collects a request body, refusing to buffer more than `maxBodyBytes`. */
+export function readWebhookBody(
+  request: WebhookRequestLike,
+  maxBodyBytes: number = DEFAULT_MAX_BODY_BYTES,
+): Promise<string> {
+  const decoder = new TextDecoder();
+  let size = 0;
+  let body = "";
+
+  return new Promise<string>((resolve, reject) => {
+    request.on("data", (chunk: unknown) => {
+      let text: string;
+
+      if (typeof chunk === "string") {
+        size += chunk.length;
+        text = chunk;
+      } else if (chunk instanceof Uint8Array) {
+        size += chunk.byteLength;
+        text = decoder.decode(chunk, { stream: true });
+      } else {
+        return;
+      }
+
+      if (size > maxBodyBytes) {
+        reject(new Error(`Webhook body exceeded ${maxBodyBytes} bytes`));
+        return;
+      }
+
+      body += text;
+    });
+    request.on("end", () => resolve(body + decoder.decode()));
+    request.on("error", reject);
+  });
+}
+
+/**
+ * Builds a request handler that verifies the secret, parses the payload and
+ * feeds it to the bot, so a webhook endpoint is one call instead of a
+ * hand-written body reader plus a header comparison.
+ *
+ * ```ts
+ * createServer(createWebhookHandler(bot, { secretToken: process.env.SECRET! })).listen(3000);
+ * ```
+ */
+export function createWebhookHandler(bot: Bot, options: WebhookHandlerOptions = {}) {
+  const path = options.path ?? "/webhook";
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
+
+  return async function handleWebhookRequest(
+    request: WebhookRequestLike,
+    response: WebhookResponseLike,
+  ): Promise<void> {
+    const pathname = (request.url ?? "").split("?")[0];
+    const method = (request.method ?? "POST").toUpperCase();
+
+    if (method !== "POST" || pathname !== path) {
+      respond(response, 404, "not found");
+      return;
+    }
+
+    if (
+      options.secretToken !== undefined &&
+      !verifyWebhookSecret(request.headers[WEBHOOK_SECRET_HEADER], options.secretToken)
+    ) {
+      respond(response, 403, "unauthorized");
+      return;
+    }
+
+    let rawBody: string;
+    try {
+      rawBody = await readWebhookBody(request, maxBodyBytes);
+    } catch (error) {
+      options.onError?.(error, request);
+      respond(response, 413, "payload too large");
+      return;
+    }
+
+    let payload: JsonObject;
+    try {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Webhook payload must be a JSON object");
+      }
+      payload = parsed as JsonObject;
+    } catch (error) {
+      options.onError?.(error, request);
+      respond(response, 400, "invalid payload");
+      return;
+    }
+
+    try {
+      await bot.processUpdate(payload);
+    } catch (error) {
+      options.onError?.(error, request);
+      respond(response, 500, "processing failed");
+      return;
+    }
+
+    respond(response, 200, "ok");
+  };
+}
+
+function respond(response: WebhookResponseLike, statusCode: number, body: string): void {
+  response.statusCode = statusCode;
+  response.setHeader?.("content-type", "text/plain; charset=utf-8");
+  response.end(body);
+}

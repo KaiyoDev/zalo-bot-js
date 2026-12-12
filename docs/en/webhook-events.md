@@ -141,6 +141,42 @@ Information about the conversation:
 - **Voice messages**: Only `.aac` format is supported. Voice messages can only be sent in 1-on-1 chats, not groups.
 - **Rate limiting**: The `testWebhook()` API is rate-limited per bot per day.
 
+## Building the endpoint with the helper
+
+`createWebhookHandler()` does the work this page tells you to do by hand: it checks the `X-Bot-Api-Secret-Token` header, reads the body, parses the JSON, calls `processUpdate` and answers with the right status code.
+
+```ts
+import { createServer } from "node:http";
+import { Bot, createWebhookHandler } from "zalo-bot-js";
+
+const bot = new Bot({ token: process.env.ZALO_BOT_TOKEN! });
+bot.on("message", async (message) => {
+  await message.replyText(message.text ?? message.messageId);
+});
+
+createServer(
+  createWebhookHandler(bot, {
+    secretToken: process.env.ZALO_BOT_SECRET!,
+    onError: (error) => console.error("webhook", error),
+  }),
+).listen(3000);
+```
+
+Default behaviour:
+
+| Situation | Status |
+| --- | --- |
+| Valid `POST /webhook` | `200` |
+| Wrong or missing secret | `403` |
+| Wrong path, or not `POST` | `404` |
+| Body is not a JSON object | `400` |
+| Body above `maxBodyBytes` (default 1 MiB) | `413` |
+| `processUpdate` throws | `500` |
+
+`verifyWebhookSecret()` and `readWebhookBody()` are exported separately for other frameworks. The handler takes `req`/`res` structurally, so both `node:http` and Express fit.
+
+> Without `secretToken` the header check is skipped. Only do that behind another authentication layer.
+
 ## Debugging
 
 If you're not receiving events:

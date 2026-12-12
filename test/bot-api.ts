@@ -11,6 +11,7 @@ import {
   ChatMigrated,
   CommandHandler,
   Conflict,
+  createWebhookHandler,
   DEFAULT_POLL_TIMEOUT_SECONDS,
   DEFAULT_RETRY_DELAY_MS,
   FetchRequest,
@@ -21,10 +22,12 @@ import {
   NetworkError,
   TimedOut,
   Update,
+  WEBHOOK_SECRET_HEADER,
   WebhookInfo,
   filters,
   getLanguage,
   t,
+  verifyWebhookSecret,
   type EventMetadata,
 } from "../src";
 import type { JsonObject, RequestOptions } from "../src/types";
@@ -1547,6 +1550,125 @@ async function main() {
       }
     }
   }
+
+  if (WEBHOOK_SECRET_HEADER !== "x-bot-api-secret-token") {
+    throw new Error(`Unexpected webhook secret header: ${WEBHOOK_SECRET_HEADER}`);
+  }
+  const secretMatches =
+    verifyWebhookSecret("secret-token-123", "secret-token-123") &&
+    !verifyWebhookSecret("secret-token-124", "secret-token-123") &&
+    !verifyWebhookSecret(undefined, "secret-token-123") &&
+    !verifyWebhookSecret("", "secret-token-123") &&
+    !verifyWebhookSecret("secret-token-123", "") &&
+    verifyWebhookSecret(["secret-token-123", "extra"], "secret-token-123");
+  if (!secretMatches) {
+    throw new Error("verifyWebhookSecret should accept only an exact, non-empty match");
+  }
+
+  const webhookHits: string[] = [];
+  const webhookBot = new Bot("test-token", { request, pollingRequest, logger: quietLogger });
+  webhookBot.on("text", (message) => {
+    webhookHits.push(message.text ?? "");
+  });
+
+  const webhookPayload = JSON.stringify({
+    ok: true,
+    result: {
+      event_name: "message.text.received",
+      message: {
+        message_id: "m-webhook",
+        date: Date.now(),
+        chat: { id: "chat-1", chat_type: "PRIVATE" },
+        text: "hello webhook",
+        from: { id: "u1" },
+      },
+    },
+  });
+
+  const webhookServer = createServer(
+    createWebhookHandler(webhookBot, { secretToken: "secret-token-123", maxBodyBytes: 512 }),
+  );
+  await new Promise<void>((resolve) => webhookServer.listen(0, "127.0.0.1", resolve));
+  webhookServer.unref();
+  const webhookAddress = webhookServer.address();
+  const webhookPort = typeof webhookAddress === "object" && webhookAddress ? webhookAddress.port : 0;
+  const webhookBase = `http://127.0.0.1:${webhookPort}`;
+
+  const expectStatus = async (
+    label: string,
+    request: () => Promise<{ status: number; text: () => Promise<string> }>,
+    expected: number,
+  ) => {
+    const response = await request();
+    await response.text();
+    if (response.status !== expected) {
+      throw new Error(`Expected ${label} to answer ${expected}, got ${response.status}`);
+    }
+  };
+
+  const withSecret = { [WEBHOOK_SECRET_HEADER]: "secret-token-123", "content-type": "application/json" };
+
+  await expectStatus(
+    "valid webhook",
+    () => fetch(`${webhookBase}/webhook`, { method: "POST", headers: withSecret, body: webhookPayload }),
+    200,
+  );
+  if (webhookHits[0] !== "hello webhook") {
+    throw new Error(`Expected the webhook payload to reach the listener, got ${JSON.stringify(webhookHits)}`);
+  }
+
+  await expectStatus(
+    "wrong secret",
+    () =>
+      fetch(`${webhookBase}/webhook`, {
+        method: "POST",
+        headers: { [WEBHOOK_SECRET_HEADER]: "wrong-secret", "content-type": "application/json" },
+        body: webhookPayload,
+      }),
+    403,
+  );
+  await expectStatus(
+    "missing secret",
+    () => fetch(`${webhookBase}/webhook`, { method: "POST", headers: { "content-type": "application/json" }, body: webhookPayload }),
+    403,
+  );
+  await expectStatus("GET request", () => fetch(`${webhookBase}/webhook`), 404);
+  await expectStatus(
+    "wrong path",
+    () => fetch(`${webhookBase}/other`, { method: "POST", headers: withSecret, body: webhookPayload }),
+    404,
+  );
+  await expectStatus(
+    "invalid json",
+    () => fetch(`${webhookBase}/webhook`, { method: "POST", headers: withSecret, body: "not json" }),
+    400,
+  );
+  await expectStatus(
+    "oversized body",
+    () => fetch(`${webhookBase}/webhook`, { method: "POST", headers: withSecret, body: "x".repeat(600) }),
+    413,
+  );
+
+  webhookServer.closeAllConnections();
+  await new Promise<void>((resolve) => webhookServer.close(() => resolve()));
+
+  const openServer = createServer(createWebhookHandler(webhookBot));
+  await new Promise<void>((resolve) => openServer.listen(0, "127.0.0.1", resolve));
+  openServer.unref();
+  const openAddress = openServer.address();
+  const openPort = typeof openAddress === "object" && openAddress ? openAddress.port : 0;
+  await expectStatus(
+    "no secret configured",
+    () =>
+      fetch(`http://127.0.0.1:${openPort}/webhook`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: webhookPayload,
+      }),
+    200,
+  );
+  openServer.closeAllConnections();
+  await new Promise<void>((resolve) => openServer.close(() => resolve()));
 }
 
 const watchdog = setTimeout(() => {
