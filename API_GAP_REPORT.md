@@ -90,3 +90,29 @@ Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = v�
 6. M7, M8, M9 (fallback + event file/link/unsupported).
 7. M10, M11 (type webhook + bắt buộc secret).
 8. S1, S2, Q3, Q4 theo quyết định của bạn.
+
+---
+
+## 8. Tiến độ sửa
+
+**Quyết định đã chốt:**
+
+- **Q1 (host)**: giữ `https://bot-api.zapps.me`. Kiểm bằng token rác: cả hai host trả `http=200 {"ok":false,"description":"Unauthorized","error_code":401}` → cùng backend. Không đổi.
+- **Q2 (secret)**: bắt buộc, ném lỗi sớm tại client (8–256 ký tự).
+- **Q3 (`reply_to_message_id`)**: giữ. Tài liệu không nhắc nhưng client Python của chủ API có gửi; bỏ đi sẽ làm hỏng tính năng reply mà người dùng có thể đang dùng. Ghi rõ là ngoài tài liệu.
+- **Q4 (map lỗi)**: đọc `error_code` trước, HTTP status chỉ là fallback — vì lần gọi thật cho thấy API trả lỗi trong HTTP 200.
+
+**Đã sửa (đợt 1):**
+
+| Mục | Sửa gì | Test khoá |
+|---|---|---|
+| S3 | `sendChatAction` trả `true` khi API đáp `{ ok: true }` | bẻ thành `false` → fail |
+| S4 | `error_code` 401→`InvalidToken`, 404→`BadRequest`, 403/503→`NetworkError`, còn lại → `ApiError` kèm mã; HTTP 403/404 map lại đúng nghĩa tài liệu | bỏ `case 401` → fail; 404/403 kỳ vọng đổi theo doc |
+| M1 | `readTimeout` mặc định 35s khi không truyền `timeout` | bẻ về `0` → fail (`got 5`) |
+| M3 | Bỏ `drop_pending_updates` khỏi payload `setWebhook`/`deleteWebhook`; `deleteWebhook` gửi body rỗng và trả `true` | bẻ payload → fail |
+| M5 | `setWebhook(url, {…}, options)` gộp cả `options`, không rơi `requestOptions` | — |
+| S2 | `secretToken` bắt buộc; validate 8–256 | bỏ check độ dài → fail |
+| M12 | `caption: ""` không còn được gửi ở `sendPhoto` | bẻ → fail |
+
+**Còn lại:** M6 (retry lỗi không retry được), M7 (fallback mất field), M8/M9 (event file/link/unsupported), M10 (type `WebhookPayload`), M11 (webhook bắt buộc secret), M2 (`upload_photo`), M13 (upload multipart), nhóm L.
+

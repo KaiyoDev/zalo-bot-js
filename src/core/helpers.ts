@@ -1,3 +1,4 @@
+import { ZaloError } from "../errors";
 import type { RequestPayload } from "../request/BaseRequest";
 import type { JsonObject } from "../types";
 import type { BotLogger, FileInfo } from "./options";
@@ -96,4 +97,18 @@ export function toFileInfo(value: JsonObject | undefined): FileInfo | undefined 
     fileSize: typeof value.file_size === "number" ? value.file_size : undefined,
     raw: value,
   };
+}
+
+/**
+ * The API documents secret_token as required, 8 to 256 characters, and answers
+ * a 400 when it is missing. Failing here keeps the message readable.
+ */
+export function assertWebhookSecret(secretToken: string | undefined): asserts secretToken is string {
+  if (typeof secretToken !== "string" || secretToken.length === 0) {
+    throw new ZaloError("setWebhook requires a secretToken: Zalo rejects a webhook without a secret.");
+  }
+
+  if (secretToken.length < 8 || secretToken.length > 256) {
+    throw new ZaloError("setWebhook secretToken must be 8 to 256 characters.");
+  }
 }

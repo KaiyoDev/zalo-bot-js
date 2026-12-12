@@ -125,9 +125,10 @@ export interface WebhookOptions {
   requestOptions?: RequestOptions;
 }
 
-/** Options form of `setWebhook(url, options)`, so the secret can sit next to the rest. */
+/** Options form of `setWebhook(url, options)`. The API requires the secret. */
 export interface SetWebhookOptions extends WebhookOptions {
-  secretToken?: string;
+  /** 8 to 256 characters; the API rejects a webhook without it. */
+  secretToken: string;
 }
 
 export type BotEvent =

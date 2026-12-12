@@ -519,7 +519,7 @@ async function main() {
   }
 
   const webhookSet = await bot.setWebHook("https://example.com/webhook", {
-    secret_token: "secret",
+    secret_token: "s3cret-token",
   });
   const webhookDeleted = await bot.deleteWebHook();
   const webhookInfo = await bot.getWebHookInfo();
@@ -1485,8 +1485,10 @@ async function main() {
   // have gone unnoticed.
   const statusCases: Array<[number, string, new (...args: any[]) => Error]> = [
     [401, JSON.stringify({ description: "unauthorized" }), InvalidToken],
-    [404, JSON.stringify({ description: "not found" }), InvalidToken],
-    [403, JSON.stringify({ description: "forbidden" }), Forbidden],
+    // The API documents 404 as a wrong path or unknown API, not a bad token.
+    [404, JSON.stringify({ description: "not found" }), BadRequest],
+    // 403 is documented as an internal server error, so it stays retryable.
+    [403, JSON.stringify({ description: "internal error" }), NetworkError],
     [400, JSON.stringify({ description: "bad request" }), BadRequest],
     [409, JSON.stringify({ description: "conflict" }), Conflict],
     [502, JSON.stringify({ description: "bad gateway" }), NetworkError],
@@ -1684,46 +1686,62 @@ async function main() {
   };
 
   const positionalSecret = await webhookPayloadOf((target) =>
-    target.setWebhook("https://example.com/hook", "s3cret"),
+    target.setWebhook("https://example.com/hook", "s3cret-token"),
   );
-  if (positionalSecret?.secret_token !== "s3cret" || positionalSecret?.url !== "https://example.com/hook") {
+  if (positionalSecret?.secret_token !== "s3cret-token" || positionalSecret?.url !== "https://example.com/hook") {
     throw new Error(`Expected the positional secret form to send secret_token, got ${JSON.stringify(positionalSecret)}`);
   }
 
   const optionsSecret = await webhookPayloadOf((target) =>
-    target.setWebhook("https://example.com/hook", { secretToken: "s3cret", dropPendingUpdates: true }),
+    target.setWebhook("https://example.com/hook", { secretToken: "s3cret-token" }),
   );
-  if (optionsSecret?.secret_token !== "s3cret" || optionsSecret?.drop_pending_updates !== true) {
-    throw new Error(`Expected the options form to send both fields, got ${JSON.stringify(optionsSecret)}`);
+  if (optionsSecret?.secret_token !== "s3cret-token") {
+    throw new Error(`Expected the options form to send secret_token, got ${JSON.stringify(optionsSecret)}`);
+  }
+  if (optionsSecret && "drop_pending_updates" in optionsSecret) {
+    throw new Error(`Expected drop_pending_updates to stay out of the payload, got ${JSON.stringify(optionsSecret)}`);
   }
 
-  const withoutSecret = await webhookPayloadOf((target) => target.setWebhook("https://example.com/hook"));
-  if (withoutSecret && "secret_token" in withoutSecret) {
-    throw new Error(`Expected no secret_token key when the secret is omitted, got ${JSON.stringify(withoutSecret)}`);
-  }
-
-  const emptySecret = await webhookPayloadOf((target) => target.setWebhook("https://example.com/hook", ""));
-  if (emptySecret && "secret_token" in emptySecret) {
-    throw new Error(`Expected an empty secret to be omitted, got ${JSON.stringify(emptySecret)}`);
-  }
-
-  const emptySecretInOptions = await webhookPayloadOf((target) =>
-    target.setWebhook("https://example.com/hook", { secretToken: "" }),
+  const thirdArgumentSecret = await webhookPayloadOf((target) =>
+    target.setWebhook("https://example.com/hook", "s3cret-token", { dropPendingUpdates: true }),
   );
-  if (emptySecretInOptions && "secret_token" in emptySecretInOptions) {
-    throw new Error(`Expected an empty secret in options to be omitted, got ${JSON.stringify(emptySecretInOptions)}`);
+  if (thirdArgumentSecret?.secret_token !== "s3cret-token") {
+    throw new Error(`Expected the third argument form to keep the secret, got ${JSON.stringify(thirdArgumentSecret)}`);
+  }
+
+  // The API documents secret_token as required, 8 to 256 characters.
+  const secretGaps: Array<[string, string]> = [
+    ["empty", ""],
+    ["too short", "1234567"],
+    ["too long", "x".repeat(257)],
+  ];
+  for (const [label, secret] of secretGaps) {
+    let rejected: unknown;
+    try {
+      await webhookPayloadOf((target) => target.setWebhook("https://example.com/hook", secret));
+    } catch (error) {
+      rejected = error;
+    }
+    if (!(rejected instanceof ZaloError)) {
+      throw new Error(`Expected a ${label} secret to be rejected before the request, got ${String(rejected)}`);
+    }
+  }
+
+  let aliasRejected = false;
+  try {
+    await webhookPayloadOf((target) => target.setWebHook("https://example.com/hook", { secret_token: "" }));
+  } catch (error) {
+    aliasRejected = error instanceof ZaloError;
+  }
+  if (!aliasRejected) {
+    throw new Error("Expected setWebHook to reject an empty secret too");
   }
 
   const snakeSecret = await webhookPayloadOf((target) =>
-    target.setWebHook("https://example.com/hook", { secret_token: "s3cret" }),
+    target.setWebHook("https://example.com/hook", { secret_token: "s3cret-token" }),
   );
-  if (snakeSecret?.secret_token !== "s3cret") {
+  if (snakeSecret?.secret_token !== "s3cret-token") {
     throw new Error(`Expected setWebHook to forward secret_token, got ${JSON.stringify(snakeSecret)}`);
-  }
-
-  const snakeWithoutSecret = await webhookPayloadOf((target) => target.setWebHook("https://example.com/hook"));
-  if (snakeWithoutSecret && "secret_token" in snakeWithoutSecret) {
-    throw new Error(`Expected setWebHook to omit an empty secret, got ${JSON.stringify(snakeWithoutSecret)}`);
   }
 
   const stubUrl = "https://example.com/hook";
@@ -1786,9 +1804,81 @@ async function main() {
     pollingRequest: updatedCapture,
     logger: quietLogger,
   });
-  const setResult = await updatedBot.setWebhook(stubUrl);
+  const setResult = await updatedBot.setWebhook(stubUrl, "s3cret-123");
   if (setResult?.updatedAtMs !== 1749538250568) {
     throw new Error(`Expected setWebhook to carry updatedAtMs, got ${String(setResult?.updatedAtMs)}`);
+  }
+
+  // The documented response for sendChatAction and deleteWebhook is { ok: true }
+  // with no result, so "no result" must not be read as failure.
+  const okOnlyBody = JSON.stringify({ ok: true });
+  const okOnly = () => new ScriptedRequest([{ status: 200, body: okOnlyBody }]);
+  const okOnlyBot = new Bot("test-token", { request: okOnly(), pollingRequest: okOnly(), logger: quietLogger });
+  if ((await okOnlyBot.sendChatAction("chat-1", "typing")) !== true) {
+    throw new Error("sendChatAction must return true when the API answers { ok: true }");
+  }
+  if ((await okOnlyBot.deleteWebhook()) !== true) {
+    throw new Error("deleteWebhook must return true when the API answers { ok: true }");
+  }
+
+  // The API reports failures as HTTP 200 + ok:false + error_code.
+  const apiCodeCases: Array<[number, string, new (...args: any[]) => Error]> = [
+    [401, "Unauthorized", InvalidToken],
+    [404, "Not found", BadRequest],
+    [403, "Internal server error", NetworkError],
+    [503, "Maintenance", NetworkError],
+    [429, "Quota exceeded", ApiError],
+    [424, "Invalid image", ApiError],
+  ];
+  for (const [code, description, expected] of apiCodeCases) {
+    const body = JSON.stringify({ ok: false, error_code: code, description });
+    const transport = new ScriptedRequest([{ status: 200, body }]);
+    const codeBot = new Bot("test-token", { request: transport, pollingRequest: transport, logger: quietLogger });
+    let caught: unknown;
+    try {
+      await codeBot.sendMessage("chat-1", "x");
+    } catch (error) {
+      caught = error;
+    }
+    if (!(caught instanceof expected)) {
+      throw new Error(`Expected error_code ${code} to raise ${expected.name}, got ${String(caught)}`);
+    }
+    if (expected === ApiError && (caught as ApiError).errorCode !== code) {
+      throw new Error(`Expected ApiError to keep errorCode ${code}, got ${String((caught as ApiError).errorCode)}`);
+    }
+  }
+
+  // Without a timeout parameter the server long-polls for 30s by default, so
+  // the read timeout has to outlive that, not cut it off at five seconds.
+  const readCapture = new QueueRequest();
+  readCapture.enqueue("getUpdates", []);
+  readCapture.enqueue("getUpdates", []);
+  const readBot = new Bot("test-token", { request: readCapture, pollingRequest: readCapture, logger: quietLogger });
+  await readBot.getUpdates();
+  if (readCapture.requests[0]?.options?.readTimeout !== 35) {
+    throw new Error(`Expected the default read timeout to be 35s, got ${String(readCapture.requests[0]?.options?.readTimeout)}`);
+  }
+  await readBot.getUpdates({ timeout: 5 });
+  if (readCapture.requests[1]?.options?.readTimeout !== 10) {
+    throw new Error(`Expected a 5s poll to use a 10s read timeout, got ${String(readCapture.requests[1]?.options?.readTimeout)}`);
+  }
+
+  const deleteCapture = new QueueRequest();
+  deleteCapture.enqueue("deleteWebhook", true);
+  const deleteBot = new Bot("test-token", { request: deleteCapture, pollingRequest: deleteCapture, logger: quietLogger });
+  await deleteBot.deleteWebhook({ dropPendingUpdates: true });
+  const deletePayload = deleteCapture.requests[0]?.data;
+  if (deletePayload && Object.keys(deletePayload).length > 0) {
+    throw new Error(`Expected deleteWebhook to send an empty body, got ${JSON.stringify(deletePayload)}`);
+  }
+
+  const photoCapture = new QueueRequest();
+  photoCapture.enqueue("sendPhoto", { message_id: "m-photo-sent", date: Date.now(), chat: { id: "chat-1", chat_type: "PRIVATE" } });
+  const photoBot = new Bot("test-token", { request: photoCapture, pollingRequest: photoCapture, logger: quietLogger });
+  await photoBot.sendPhoto("chat-1", "", "https://example.com/p.jpg");
+  const photoPayload = photoCapture.requests[0]?.data;
+  if (photoPayload && "caption" in photoPayload) {
+    throw new Error(`Expected an empty caption to be omitted, got ${JSON.stringify(photoPayload)}`);
   }
 }
 

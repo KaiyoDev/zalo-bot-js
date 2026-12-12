@@ -50,8 +50,8 @@ export abstract class BaseRequest {
     const response = await this.requestWrapper(url, "POST", data, options);
     const json = this.parseJsonPayload(response.body);
 
-    // Zalo can answer HTTP 200 with ok:false, for example on flood control.
-    // Returning undefined here makes the call look successful and empty.
+    // Zalo reports failures with HTTP 200 and ok:false, so the error_code in
+    // the body is the real source of truth, not the status line.
     if (json.ok === false) {
       const errorCode = typeof json.error_code === "number" ? json.error_code : undefined;
       // A long poll that closes with nothing in it answers ok:false, error_code 408.
@@ -59,10 +59,7 @@ export abstract class BaseRequest {
         return undefined;
       }
 
-      throw new ApiError(
-        typeof json.description === "string" ? json.description : "Request was rejected by the server",
-        errorCode,
-      );
+      throw mapApiError(json);
     }
 
     return json.result as JsonObject | JsonObject[] | boolean | undefined;
@@ -148,11 +145,17 @@ export abstract class BaseRequest {
     }
 
     if (response.status === 403) {
-      return new Forbidden(description);
+      // The API documents 403 as an internal server error, not a denial.
+      return new NetworkError(description);
     }
 
-    if (response.status === 401 || response.status === 404) {
+    if (response.status === 401) {
       return new InvalidToken(description);
+    }
+
+    if (response.status === 404) {
+      // Documented as "wrong path or unknown API", not a bad token.
+      return new BadRequest(description);
     }
 
     if (response.status === 400) {
@@ -223,6 +226,28 @@ export abstract class BaseRequest {
     } catch {
       // Hooks are observer code: a throwing hook must not change the request outcome.
     }
+  }
+}
+
+function mapApiError(payload: JsonObject): ZaloError {
+  const errorCode = typeof payload.error_code === "number" ? payload.error_code : undefined;
+  const description =
+    typeof payload.description === "string" && payload.description.length > 0
+      ? payload.description
+      : "Request was rejected by the server";
+
+  switch (errorCode) {
+    case 401:
+      return new InvalidToken(description);
+    case 404:
+      return new BadRequest(description);
+    case 408:
+      return new TimedOut(description);
+    case 403:
+    case 503:
+      return new NetworkError(description);
+    default:
+      return new ApiError(description, errorCode);
   }
 }
 

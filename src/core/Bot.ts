@@ -1,5 +1,5 @@
 import { BASE_URL, DEFAULT_POLL_TIMEOUT_SECONDS, DEFAULT_RETRY_DELAY_MS } from "../constants";
-import { InvalidToken, TimedOut } from "../errors";
+import { InvalidToken, TimedOut, ZaloError } from "../errors";
 import { t } from "../i18n/runtime";
 import { Chat } from "../models/Chat";
 import { Message } from "../models/Message";
@@ -51,7 +51,7 @@ import type {
   TextListener,
   CommandListener,
 } from "./options";
-import { compactPayload, asJsonObject, asJsonObjectArray, isDefined, createRegexMatcher, normalizeCommand, sleepWithAbort, sleep, toFileInfo, defaultLogger } from "./helpers";
+import { assertWebhookSecret, compactPayload, asJsonObject, asJsonObjectArray, isDefined, createRegexMatcher, normalizeCommand, sleepWithAbort, sleep, toFileInfo, defaultLogger } from "./helpers";
 export type {
   BotConfig,
   BotConstructorOptions,
@@ -217,8 +217,9 @@ export class Bot {
       },
       {
         ...options,
-        // Long polling must wait slightly longer than the API timeout parameter.
-        readTimeout: (params.timeout ?? 0) + 5,
+        // Long polling must wait slightly longer than the API timeout parameter,
+        // which defaults to 30 seconds when the caller does not pass one.
+        readTimeout: (params.timeout ?? DEFAULT_POLL_TIMEOUT_SECONDS) + 5,
       },
     );
 
@@ -264,9 +265,9 @@ export class Bot {
   ): Promise<Message> {
     return this.sendMessageLike("sendPhoto", {
       chat_id: chatId,
-      caption,
+      caption: caption || undefined,
       photo,
-      reply_to_message_id: options?.reply_to_message_id,
+      reply_to_message_id: options?.reply_to_message_id || undefined,
     }, options?.requestOptions);
   }
 
@@ -321,7 +322,9 @@ export class Bot {
   }
 
   async sendChatAction(chatId: string, action: string, options?: RequestOptions): Promise<boolean> {
-    const result = await this.post(
+    // The API answers { "ok": true } with no result, so reaching this point is
+    // the success signal; Boolean(result) would be false.
+    await this.post(
       "sendChatAction",
       {
         chat_id: chatId,
@@ -330,26 +333,26 @@ export class Bot {
       options,
     );
 
-    return Boolean(result);
+    return true;
   }
 
   async setWebhook(
     url: string,
-    secretTokenOrOptions?: string | SetWebhookOptions,
+    secretTokenOrOptions: string | SetWebhookOptions,
     options?: WebhookOptions,
   ): Promise<WebhookResult | undefined> {
     const settings: SetWebhookOptions =
       typeof secretTokenOrOptions === "string"
         ? { ...options, secretToken: secretTokenOrOptions }
-        : { ...secretTokenOrOptions };
+        : { ...secretTokenOrOptions, ...options };
+
+    assertWebhookSecret(settings.secretToken);
 
     const result = await this.post(
       "setWebhook",
       {
         url,
-        // An empty secret is rejected by the API, so leave the key out instead.
-        secret_token: settings.secretToken || undefined,
-        drop_pending_updates: settings.dropPendingUpdates,
+        secret_token: settings.secretToken,
       },
       settings.requestOptions,
     );
@@ -358,10 +361,9 @@ export class Bot {
   }
 
   async deleteWebhook(options?: WebhookOptions): Promise<boolean> {
-    const result = await this.post("deleteWebhook", {
-      drop_pending_updates: options?.dropPendingUpdates,
-    }, options?.requestOptions);
-    return Boolean(result);
+    // deleteWebhook takes no parameters according to the API documentation.
+    await this.post("deleteWebhook", {}, options?.requestOptions);
+    return true;
   }
 
   async getWebhookInfo(options?: RequestOptions): Promise<WebhookInfo | undefined> {
@@ -774,7 +776,7 @@ export class Bot {
 
   async setWebHook(
     url: string,
-    options?: { secret_token?: string; drop_pending_updates?: boolean; requestOptions?: RequestOptions },
+    options: { secret_token: string; drop_pending_updates?: boolean; requestOptions?: RequestOptions },
   ): Promise<WebhookResult | undefined> {
     return this.setWebhook(url, {
       secretToken: options?.secret_token,
