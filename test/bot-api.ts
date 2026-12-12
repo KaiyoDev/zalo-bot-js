@@ -2,11 +2,15 @@ import { getEventListeners } from "node:events";
 import { createServer } from "node:http";
 import {
   ApiError,
+  Application,
+  ApplicationBuilder,
   Bot,
   ZaloBot,
   Chat,
+  CommandHandler,
   FetchRequest,
   Message,
+  MessageHandler,
   Update,
   WebhookInfo,
   filters,
@@ -1170,6 +1174,121 @@ async function main() {
   const fileUpdate = richMessage ? new Update(undefined, richMessage) : undefined;
   if (!fileUpdate || !filters.FILE(fileUpdate) || !filters.LINK(fileUpdate) || filters.VOICE(fileUpdate)) {
     throw new Error("Expected FILE and LINK to match a file message, and VOICE not to");
+  }
+
+  const appMessage = Message.fromApi({
+    message_id: "m-app",
+    date: Date.now(),
+    chat: { id: "chat-1", chat_type: "PRIVATE" },
+    text: "/start hi",
+    from: { id: "u1" },
+  });
+  if (!appMessage) {
+    throw new Error("Expected the application fixture message to parse");
+  }
+  const appUpdate = new Update(undefined, appMessage, undefined, "message.text.received");
+
+  const builtCommandHits: string[] = [];
+  const builtMessageHits: string[] = [];
+  const builtApp = new ApplicationBuilder()
+    .token("test-token")
+    .addCommand("start", (update) => {
+      builtCommandHits.push(update.message?.messageId ?? "");
+    })
+    .addMessage(filters.TEXT, (update) => {
+      builtMessageHits.push(update.message?.messageId ?? "");
+    })
+    .build();
+
+  await builtApp.processUpdate(appUpdate);
+  if (builtCommandHits.join(",") !== "m-app") {
+    throw new Error(`Expected the builder command handler to run, got ${builtCommandHits.join("|")}`);
+  }
+  if (builtMessageHits.length !== 0) {
+    throw new Error("Expected only the first matching handler to run for a command");
+  }
+
+  const plainMessage = Message.fromApi({
+    message_id: "m-plain",
+    date: Date.now(),
+    chat: { id: "chat-1", chat_type: "PRIVATE" },
+    text: "hello",
+    from: { id: "u1" },
+  });
+  if (!plainMessage) {
+    throw new Error("Expected the plain message fixture to parse");
+  }
+  await builtApp.processUpdate(new Update(undefined, plainMessage, undefined, "message.text.received"));
+  if (builtMessageHits.join(",") !== "m-plain") {
+    throw new Error(`Expected the builder message handler to run for plain text, got ${builtMessageHits.join("|")}`);
+  }
+
+  const appErrorBot = new Bot("test-token", {
+    request,
+    pollingRequest,
+    logger: quietLogger,
+  });
+  const appErrorKinds: string[] = [];
+  appErrorBot.onError((_error, context) => {
+    appErrorKinds.push(`${context.kind}:${context.source}`);
+  });
+  const throwingApp = new Application(appErrorBot);
+  throwingApp.addHandler(
+    new MessageHandler(filters.ALL, () => {
+      throw new Error("handler boom");
+    }),
+  );
+  await throwingApp.processUpdate(appUpdate);
+  if (!appErrorKinds.includes("listener_user_code:event_dispatch")) {
+    throw new Error(`Expected an Application handler error to be reported, got ${appErrorKinds.join("|")}`);
+  }
+
+  const chainQueue = new QueueRequest();
+  chainQueue.enqueue("getMe", getMeResult);
+  chainQueue.enqueue("getUpdates", [updatePayload]);
+  const chainBot = new Bot("test-token", {
+    request: chainQueue,
+    pollingRequest: chainQueue,
+    logger: quietLogger,
+  });
+  const chainApp = new Application(chainBot);
+  const chainHandlerHits: string[] = [];
+  chainApp.addHandler(
+    new MessageHandler(filters.TEXT, (update) => {
+      chainHandlerHits.push(`handler:${update.message?.messageId}`);
+    }),
+  );
+  const chainCallerHits: string[] = [];
+  const chainTask = chainApp.runPolling({
+    timeoutSeconds: 1,
+    retryDelayMs: 1,
+    onUpdate: (update) => {
+      chainCallerHits.push(`caller:${update.message?.messageId}`);
+    },
+  });
+  await sleep(20);
+  chainApp.stop();
+  await chainTask;
+  if (chainCallerHits.join(",") !== "caller:m-1") {
+    throw new Error(`Expected the caller onUpdate to run during application polling, got ${chainCallerHits.join("|")}`);
+  }
+  if (chainHandlerHits.join(",") !== "handler:m-1") {
+    throw new Error(`Expected the registered handler to run during application polling, got ${chainHandlerHits.join("|")}`);
+  }
+
+  const lifecycleAppRequest = new LifecycleRequest(getMeResult);
+  const lifecycleAppBot = new Bot("test-token", {
+    request: lifecycleAppRequest,
+    pollingRequest: lifecycleAppRequest,
+    logger: quietLogger,
+  });
+  const lifecycleApp = new Application(lifecycleAppBot);
+  await lifecycleApp.initialize();
+  await lifecycleApp.shutdown();
+  if (lifecycleAppRequest.shutdownCalls !== 1) {
+    throw new Error(
+      `Expected Application.shutdown() to release the transport once, got ${lifecycleAppRequest.shutdownCalls}`,
+    );
   }
 }
 

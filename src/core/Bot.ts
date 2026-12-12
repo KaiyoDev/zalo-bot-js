@@ -873,7 +873,7 @@ export class Bot {
     return userId === this.adminId;
   }
 
-  private async reportError(
+  async reportError(
     error: unknown,
     context: BotErrorContext,
     overrideHandler?: BotErrorHandler,
