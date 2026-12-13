@@ -26,6 +26,8 @@ import {
   WEBHOOK_SECRET_HEADER,
   WebhookInfo,
   WebhookResultModel,
+  mentionFilter,
+  stripMention,
   filters,
   getLanguage,
   t,
@@ -2097,6 +2099,51 @@ async function main() {
   const falseResults = booleanResults.filter((value) => value !== true).length;
   if (falseResults > 0) {
     throw new Error(`Expected every boolean endpoint to return true on { ok: true }, ${falseResults} returned false`);
+  }
+
+  // Mention handling: Zalo only delivers mentions or replies to a group.
+  const mentionCases: Array<[string, string, string | undefined]> = [
+    ["@MyBot /start", "/start", "MyBot"],
+    ["@MyBot hello there", "hello there", "MyBot"],
+    ["  @MyBot   spaced  ", "spaced", "MyBot"],
+    ["@Other /start", "/start", "MyBot"],
+    ["@MyBot /start", "/start", undefined],
+    ["/start", "/start", "MyBot"],
+    ["hello @bot", "hello @bot", "MyBot"],
+  ];
+  for (const [input, expected, accountName] of mentionCases) {
+    const actual = stripMention(input, accountName);
+    if (actual !== expected) {
+      throw new Error(`stripMention(${JSON.stringify(input)}, ${String(accountName)}) = ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+    }
+  }
+
+  const mentionMessageOf = (text: string) =>
+    new Update(
+      undefined,
+      Message.fromApi({
+        message_id: `m-${text.length}`,
+        date: Date.now(),
+        chat: { id: "chat-group", chat_type: "GROUP" },
+        text,
+        from: { id: "u1" },
+      }),
+    );
+  const mentionMyBot = mentionFilter("MyBot");
+  if (!mentionMyBot(mentionMessageOf("@MyBot help me"))) {
+    throw new Error("Expected mentionFilter to match @MyBot");
+  }
+  if (!mentionFilter("mybot")(mentionMessageOf("@MyBot help"))) {
+    throw new Error("Expected mentionFilter to match case-insensitively");
+  }
+  if (mentionFilter("MyBot")(mentionMessageOf("@MyBotExtra help"))) {
+    throw new Error("Expected mentionFilter not to match a longer name");
+  }
+  if (mentionFilter("MyBot")(mentionMessageOf("no mention here"))) {
+    throw new Error("Expected mentionFilter not to match a message without a mention");
+  }
+  if (!mentionFilter("MyBot").and(filters.TEXT)(mentionMessageOf("@MyBot hi"))) {
+    throw new Error("Expected mentionFilter to compose with other filters");
   }
 }
 

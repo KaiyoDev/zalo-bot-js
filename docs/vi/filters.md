@@ -10,7 +10,25 @@ Các filter trong SDK là các hàm có thể kết hợp với nhau bằng `and
 - `filters.COMMAND`
 - `filters.PHOTO`
 - `filters.STICKER`
+- `filters.VOICE`
+- `filters.FILE`
+- `filters.LINK`
 - `filters.ALL`
+
+## Lọc theo mention
+
+`mentionFilter(accountName)` khớp khi tin nhắn có nhắc tới bot. Trong nhóm, Zalo chỉ gửi sự kiện khi bot được mention hoặc bị reply, nên đây là cách chặn đúng các tin bạn cần xử lý.
+
+```ts
+import { mentionFilter, stripMention } from "zalo-bot-js";
+
+app.addMessage(mentionFilter("MyBot"), async (update) => {
+  const body = stripMention(update.message?.text ?? "", "MyBot");
+  await update.message?.replyText(`Nhận: ${body}`);
+});
+```
+
+So sánh tên không phân biệt hoa/thường, và `@MyBotExtra` không bị coi là mention của `MyBot`.
 
 ## Ví dụ cơ bản
 

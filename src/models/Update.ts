@@ -165,29 +165,36 @@ function asJsonObject(value: unknown): JsonObject | undefined {
  * `@` in its arguments keeps them. The name comes back as typed, without the
  * slash.
  */
+/**
+ * Removes a leading `@name` mention. With an account name the match is exact,
+ * otherwise any leading `@word` is removed. Text without a leading mention is
+ * returned trimmed and unchanged.
+ */
+export function stripMention(text: string, accountName?: string): string {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("@")) {
+    return trimmed;
+  }
+
+  if (accountName) {
+    const escapedName = accountName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const mentionRegex = new RegExp(`^@${escapedName}\\s+`, "i");
+    if (mentionRegex.test(trimmed)) {
+      return trimmed.replace(mentionRegex, "");
+    }
+  }
+
+  const genericMatch = trimmed.match(/^@[^\s/]+\s+/i);
+  return genericMatch ? trimmed.slice(genericMatch[0].length) : trimmed;
+}
+
 export function parseCommand(text: string | undefined, botAccountName?: string): ParsedCommand | undefined {
   if (!text) {
     return undefined;
   }
 
-  let normalized = text.trim();
-
-  // Handle @mention in groups: strip "@BotName " prefix
-  // If botAccountName is provided, use it for precise matching
-  if (normalized.includes("@") && !normalized.startsWith("/")) {
-    if (botAccountName) {
-      // Precise match: @BotName followed by space
-      const escapedName = botAccountName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const mentionRegex = new RegExp(`^@${escapedName}\\s+`, "i");
-      normalized = normalized.replace(mentionRegex, "");
-    } else {
-      // Fallback: match @ followed by non-space chars
-      const mentionMatch = normalized.match(/^@[^\s/]+\s+/i);
-      if (mentionMatch) {
-        normalized = normalized.slice(mentionMatch[0].length);
-      }
-    }
-  }
+  // Groups deliver "@BotName /start"; the mention is not part of the command.
+  const normalized = stripMention(text, botAccountName);
 
   if (!normalized.startsWith("/") || normalized.length <= 1) {
     return undefined;
@@ -195,7 +202,7 @@ export function parseCommand(text: string | undefined, botAccountName?: string):
 
   const body = normalized.slice(1);
   const [rawName, ...rest] = body.split(/\s+/);
-  // Groups send "/start@BotName"; the bot name is not part of the command.
+  // Groups also deliver "/start@BotName".
   const name = rawName.trim().replace(/@[^\s]+$/, "");
   if (!name) {
     return undefined;

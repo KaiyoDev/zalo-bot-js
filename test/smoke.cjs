@@ -38,6 +38,8 @@ const requiredExports = [
   "ZaloBot",
   "ZaloError",
   "filters",
+  "mentionFilter",
+  "stripMention",
   "getLanguage",
   "t",
 ];

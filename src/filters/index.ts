@@ -24,3 +24,22 @@ export const filters = {
   LINK: createFilter((update) => Boolean(update.message?.linkUrl)),
   ALL: createFilter(() => true),
 };
+
+/**
+ * Matches messages where the bot is mentioned. Zalo only delivers two kinds of
+ * group message to a bot, and one of them is a mention, so this is how you gate
+ * group replies.
+ *
+ * ```ts
+ * app.addMessage(mentionFilter("MyBot"), handler);
+ * ```
+ */
+export function mentionFilter(accountName: string): Filter {
+  const escapedName = accountName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const mentionPattern = new RegExp(`@${escapedName}(?![\\w.])`, "i");
+
+  return createFilter((update) => {
+    const text = update.message?.text;
+    return typeof text === "string" && mentionPattern.test(text);
+  });
+}

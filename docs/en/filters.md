@@ -10,7 +10,25 @@ The SDK filters are composable functions that can be combined with `and`, `or`, 
 - `filters.COMMAND`
 - `filters.PHOTO`
 - `filters.STICKER`
+- `filters.VOICE`
+- `filters.FILE`
+- `filters.LINK`
 - `filters.ALL`
+
+## Filtering by mention
+
+`mentionFilter(accountName)` matches when the message mentions the bot. In a group Zalo only sends an event when the bot is mentioned or replied to, so this is how you gate the messages you actually receive.
+
+```ts
+import { mentionFilter, stripMention } from "zalo-bot-js";
+
+app.addMessage(mentionFilter("MyBot"), async (update) => {
+  const body = stripMention(update.message?.text ?? "", "MyBot");
+  await update.message?.replyText(`Received: ${body}`);
+});
+```
+
+The name is matched case-insensitively, and `@MyBotExtra` does not count as a mention of `MyBot`.
 
 ## Basic example
 
