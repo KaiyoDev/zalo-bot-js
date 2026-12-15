@@ -14,6 +14,7 @@ import {
   Conflict,
   createWebhookHandler,
   DEFAULT_POLL_TIMEOUT_SECONDS,
+  DEFAULT_READ_TIMEOUT_MS,
   DEFAULT_RETRY_DELAY_MS,
   FetchRequest,
   Forbidden,
@@ -48,17 +49,23 @@ class MockRequest extends BaseRequest {
 
   readonly callCount: Record<string, number> = {};
 
+  /** The last body posted to each endpoint, for asserting what was actually sent. */
+  readonly lastPayload: Record<string, RequestPayload> = {};
+
   async initialize(): Promise<void> {}
 
   async shutdown(): Promise<void> {}
 
   async post(
     url: string,
-    _data?: RequestPayload,
+    data?: RequestPayload,
     _options?: RequestOptions,
   ): Promise<JsonObject | JsonObject[] | boolean | undefined> {
     const endpoint = url.split("/").pop() ?? "";
     this.callCount[endpoint] = (this.callCount[endpoint] ?? 0) + 1;
+    if (data) {
+      this.lastPayload[endpoint] = data;
+    }
     return this.responses[endpoint];
   }
 
@@ -553,6 +560,24 @@ async function main() {
   if ((request.callCount.sendPhoto ?? 0) !== 2) {
     throw new Error(`Expected sendPhoto to be called 2 times but got ${request.callCount.sendPhoto ?? 0}`);
   }
+  if (request.lastPayload.sendPhoto?.caption !== "[2/2] Album fallback from SDK") {
+    const actual: unknown = request.lastPayload.sendPhoto?.caption;
+    throw new Error(`Expected the default indexed caption, got ${JSON.stringify(actual)}`);
+  }
+
+  const plainPhotos = await bot.sendPhotos(
+    "chat-1",
+    ["https://example.com/photo-3.jpg"],
+    "no index",
+    { showIndex: false },
+  );
+  if (plainPhotos.length !== 1) {
+    throw new Error(`Expected 1 sent photo with showIndex off but got ${plainPhotos.length}`);
+  }
+  const plainCaption: unknown = request.lastPayload.sendPhoto?.caption;
+  if (plainCaption !== "no index") {
+    throw new Error(`Expected showIndex: false to send the caption untouched, got ${JSON.stringify(plainCaption)}`);
+  }
 
   const edited = await bot.editMessageText("chat-1", "m-2", "edited");
   if (edited.text !== "edited") {
@@ -1001,6 +1026,17 @@ async function main() {
 
   const slowServer = await startSlowServer(80);
   const exposedFetch = new ExposedFetchRequest();
+
+  // A media send can take ~10s server side, so the default budget must cover it.
+  const defaultTransport = new FetchRequest();
+  if (defaultTransport.readTimeout !== DEFAULT_READ_TIMEOUT_MS) {
+    throw new Error(
+      `Expected the transport default to be ${DEFAULT_READ_TIMEOUT_MS}ms but got ${String(defaultTransport.readTimeout)}`,
+    );
+  }
+  if (DEFAULT_READ_TIMEOUT_MS < 10_000) {
+    throw new Error("The default read timeout must exceed the ~10s a fresh media send takes");
+  }
 
   let zeroTimeoutError: unknown;
   try {

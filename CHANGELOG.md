@@ -24,7 +24,8 @@ can observe. The project follows [Semantic Versioning](https://semver.org/).
 - `scripts/probe-api.mjs listen [seconds] [--echo]` long-polls with a terminal offset, prints every update as raw JSON, and can answer each text message so a group test is visible.
 - `adminId` in the bot config, so two bots in one process can have different admins. `ZALO_BOT_ADMIN_ID` remains the fallback and is read once at construction.
 - `ApplicationBuilder.addHandler()`, `addCommand()` and `addMessage()`, so routing can be declared before `build()`, plus `Application.initialize()` and `Application.shutdown()` so a webhook host does not have to reach into `app.bot`.
-- `MessageInit`, `RequestPayload`, `TransportResponse`, `FetchRequestConfig`, `DEFAULT_POLL_TIMEOUT_SECONDS` and `DEFAULT_RETRY_DELAY_MS` are exported, so extending `BaseRequest` no longer needs a deep import.
+- `MessageInit`, `RequestPayload`, `TransportResponse`, `FetchRequestConfig`, `DEFAULT_POLL_TIMEOUT_SECONDS`, `DEFAULT_READ_TIMEOUT_MS` and `DEFAULT_RETRY_DELAY_MS` are exported, so extending `BaseRequest` no longer needs a deep import.
+- `sendPhotos()` takes `showIndex: false` to drop the `[n/total]` caption label. The label stays the default, which is what 0.2.x sent.
 
 ### Fixed
 
@@ -42,6 +43,7 @@ can observe. The project follows [Semantic Versioning](https://semver.org/).
 - A throwing `beforeRequest` or `afterResponse` hook could replace a successful response or hide the real error. Hooks are now isolated from the outcome.
 - Command listeners are snapshotted per dispatch, so a command registered inside a handler no longer runs on the same update.
 - A timeout of `0` or `Infinity` aborted the request immediately; it now means no timeout. Abort listeners are detached when a request settles, so polling no longer accumulates two of them per request.
+- The default read timeout was 5 seconds, which aborted a media send that would have succeeded: `sendPhoto` with a URL Zalo has not fetched before takes about 10 seconds, measured on a real bot. The default is `DEFAULT_READ_TIMEOUT_MS` (15 seconds) and `readTimeout` still overrides it.
 - A failed `initialize()` left its transports open. They are now shut down, and a transport passed for both slots is initialized and shut down once.
 - An update that cannot be turned into a message no longer blocks the offset; it is acknowledged, so the same payload is not fetched and reported again.
 - An event with an `event_name` but no message was reported as a parse failure. It is a valid event and is no longer reported as `payload_parse`.

@@ -134,7 +134,7 @@ These are the sending endpoints Zalo documents:
 
 - `sendMessage(chatId, text, opts?)`
 - `sendPhoto(chatId, caption, url, opts?)`
-- `sendPhotos(chatId, urls[], caption?, opts?)` — SDK helper, not an endpoint: one `sendPhoto` call per URL with an `[N/M]` caption
+- `sendPhotos(chatId, urls[], caption?, opts?)` — SDK helper, not an endpoint: one `sendPhoto` call per URL with an `[N/M]` caption, which `{ showIndex: false }` turns off
 - `sendSticker(chatId, stickerId, opts?)`
 - `sendVoice(chatId, voiceUrl, opts?)` — `.aac` only, up to 16 MB, in 1-on-1 chats and groups
 - `sendFile(chatId, fileUrl, fileName?, caption?, opts?)`
@@ -320,7 +320,7 @@ The SDK focuses on the practical bot core and the most common message flows.
 Known limitations:
 
 - the twelve endpoints Zalo documents are the supported surface; everything in "Experimental / not in the official API" is unverified
-- native single-call album send is not available; `sendPhotos()` is the fallback, one `sendPhoto` call per photo
+- native single-call album send is not available: a `photo` array answers 400 "Parameters are in an invalid format" and a `photos` field answers 400 "Either photo (a URL) or a photo file part is required", both checked against the live endpoint. `sendPhotos()` is the fallback, one `sendPhoto` call per photo
 - framework-specific webhook adapters (Express, Fastify, Hono, etc.) are not bundled; `createWebhookHandler()` takes `req`/`res` structurally, so `node:http` and Express both fit
 - `Application` stops at the first matching handler; use `Bot` listeners when more than one handler must run for the same update
 

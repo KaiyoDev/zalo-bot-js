@@ -109,6 +109,13 @@ export async function sendVoice(
   }, options?.requestOptions);
 }
 
+/**
+ * Sends photos one message at a time, because that is all the API allows: a
+ * `photo` array and a plural `photos` field both answer `400` against the live
+ * endpoint, so a single call carrying several images is not possible. The
+ * `[n/total]` label keeps the burst readable and can be turned off with
+ * `showIndex: false`.
+ */
 export async function sendPhotos(
   sendPhoto: SendPhotoDelegate,
   chatId: string,
@@ -122,11 +129,12 @@ export async function sendPhotos(
   }
 
   const separator = options.separator ?? " ";
+  const showIndex = options.showIndex ?? true;
   const replies: Message[] = [];
   for (let index = 0; index < sanitizedPhotos.length; index += 1) {
     const photo = sanitizedPhotos[index];
-    const label = `[${index + 1}/${sanitizedPhotos.length}]`;
-    const indexedCaption = caption ? `${label}${separator}${caption}` : label;
+    const label = showIndex ? `[${index + 1}/${sanitizedPhotos.length}]` : "";
+    const indexedCaption = !label ? caption : caption ? `${label}${separator}${caption}` : label;
     const message = await sendPhoto(chatId, indexedCaption, photo, {
       reply_to_message_id: options.reply_to_message_id,
       requestOptions: options.requestOptions,

@@ -124,6 +124,13 @@ export interface SendStickerOptions extends SendMessageOptions {}
 export interface SendPhotosOptions extends SendMessageOptions {
   /** Placed between the `[n/total]` label and the caption. Defaults to a single space. */
   separator?: string;
+  /**
+   * Adds an `[n/total]` label before each caption. Defaults to `true`, which is
+   * the 0.2.x behaviour. One call carries one photo — `sendPhoto` answers `400`,
+   * "Parameters are in an invalid format", for an array — so the label is what
+   * ties the separate messages together.
+   */
+  showIndex?: boolean;
 }
 
 /** Options for `sendVoice`. There is no `parse_mode`: a voice note carries no text. */

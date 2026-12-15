@@ -169,7 +169,7 @@ bot.on("text", async (message) => {
 |---|---|
 | `bot.sendMessage(chatId, text, opts?)` | Gửi văn bản, hỗ trợ `parse_mode` & `text_styles` |
 | `bot.sendPhoto(chatId, caption, url, opts?)` | Gửi ảnh |
-| `bot.sendPhotos(chatId, urls[], caption?, opts?)` | Helper của SDK, không phải endpoint: gọi `sendPhoto` lần lượt với caption `[N/M]` |
+| `bot.sendPhotos(chatId, urls[], caption?, opts?)` | Helper của SDK, không phải endpoint: gọi `sendPhoto` lần lượt với caption `[N/M]`, tắt nhãn bằng `{ showIndex: false }` |
 | `bot.sendSticker(chatId, stickerId, opts?)` | Gửi sticker |
 | `bot.sendVoice(chatId, voiceUrl, opts?)` | Gửi voice, chỉ `.aac`, tối đa 16 MB, dùng được cho chat 1-1 và nhóm |
 | `bot.sendFile(chatId, fileUrl, fileName?, caption?, opts?)` | Gửi tệp |
@@ -324,7 +324,7 @@ node --env-file=.env ./dist/test/event-debug.js
 ## Hạn chế hiện tại
 
 - Chỉ mười hai endpoint có tài liệu của Zalo là bề mặt được hỗ trợ; mọi lệnh trong mục "Thử nghiệm" đều chưa được xác minh
-- Chưa có album send native một lệnh — `sendPhotos()` là fallback, gửi từng ảnh bằng `sendPhoto`
+- Chưa có album send native một lệnh: `photo` dạng mảng trả 400 "Parameters are in an invalid format", field `photos` trả 400 "Either photo (a URL) or a photo file part is required" — đều thử với API thật. `sendPhotos()` là fallback, gửi từng ảnh bằng `sendPhoto`
 - Chưa bundle framework adapter (Express, Fastify, Hono, …); `createWebhookHandler()` nhận `req`/`res` theo cấu trúc nên dùng được với `node:http` và Express
 - `Application` dừng ở handler đầu tiên khớp; cần nhiều handler cùng chạy cho một update thì dùng listener của `Bot`
 

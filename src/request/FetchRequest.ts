@@ -1,3 +1,4 @@
+import { DEFAULT_READ_TIMEOUT_MS } from "../constants";
 import { TimedOut, NetworkError } from "../errors";
 import type { RequestOptions } from "../types";
 import { isFileInput } from "../types";
@@ -8,7 +9,7 @@ import { BaseRequest, type RequestPayload, type TransportResponse } from "./Base
  * `RequestOptions.readTimeout`, which is in seconds.
  */
 export interface FetchRequestConfig {
-  /** Fallback timeout in **milliseconds** when a request sets none. Defaults to 5000. */
+  /** Fallback timeout in **milliseconds** when a request sets none. Defaults to `DEFAULT_READ_TIMEOUT_MS`. */
   readTimeout?: number;
   /** Timeouts in **milliseconds** per profile; a request's own policy wins over it. */
   timeoutPolicy?: {
@@ -23,12 +24,12 @@ export interface FetchRequestConfig {
  * a `FileInput` is sent as multipart, anything else as JSON.
  */
 export class FetchRequest extends BaseRequest {
-  /** Default timeout in **milliseconds**: 5000 unless the config sets another. */
+  /** Default timeout in **milliseconds**: `DEFAULT_READ_TIMEOUT_MS` unless the config sets another. */
   readonly readTimeout?: number;
 
   constructor(private readonly config: FetchRequestConfig = {}) {
     super();
-    this.readTimeout = config.readTimeout ?? 5000;
+    this.readTimeout = config.readTimeout ?? DEFAULT_READ_TIMEOUT_MS;
   }
 
   /** No-op: `fetch` needs no preparation. */
@@ -124,7 +125,7 @@ export class FetchRequest extends BaseRequest {
       return Math.max(readTimeoutSeconds, 0) * 1000;
     }
 
-    return this.readTimeout ?? 5000;
+    return this.readTimeout ?? DEFAULT_READ_TIMEOUT_MS;
   }
 
   private compactPayload(data?: RequestPayload): Record<string, string | number | boolean> {

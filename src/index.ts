@@ -2,6 +2,7 @@ export {
   BASE_URL,
   ChatAction,
   DEFAULT_POLL_TIMEOUT_SECONDS,
+  DEFAULT_READ_TIMEOUT_MS,
   DEFAULT_RETRY_DELAY_MS,
 } from "./constants";
 export {

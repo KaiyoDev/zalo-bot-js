@@ -203,6 +203,28 @@ Kết luận: trong nhóm, `update_id`, `/start` trần, hay gọi tên bot đ�
 
 Còn mở: chưa thu được payload của tin **reply vào tin bot** (bảng trên chưa có dòng đó), nên chưa biết payload có field quote để phân biệt "reply chính bot" hay không.
 
+### 9.5 Gửi ảnh: một lệnh một ảnh, và timeout mặc định cũ quá ngắn
+
+Ba lần gọi `sendPhoto` với API thật:
+
+| Body | Kết quả |
+|---|---|
+| `photo: "https://…"` | `ok: true`, `message_type: "CHAT_PHOTO"` |
+| `photo: ["…", "…"]` | `error_code: 400` — "Parameters are in an invalid format" |
+| `photos: ["…", "…"]` | `error_code: 400` — "Either photo (a URL) or a photo file part is required" |
+
+Kết luận: **không có album**. `sendPhotos()` chỉ có thể gửi từng ảnh một, nên nhãn `[n/total]` là thứ duy nhất nối các tin lại; thêm `showIndex: false` cho ai không muốn nhãn.
+
+Lỗi thứ hai tìm được khi test chính việc gửi ảnh: một URL mà Zalo chưa từng tải về làm lệnh gọi mất **~10 giây** (Zalo tải ảnh ở phía server). Timeout mặc định của transport là **5 giây**, nên lệnh gửi hợp lệ bị huỷ:
+
+```
+default 5s budget      : failed in  5013ms -> TimedOut: Timed out
+explicit 30s budget    : ok     in  9839ms
+```
+
+Sau khi nâng mặc định lên 15 giây, cùng URL mới đó đi qua được ở 10553ms. Vì vậy `DEFAULT_READ_TIMEOUT_MS = 15_000` và được export.
+
+
 
 
 
