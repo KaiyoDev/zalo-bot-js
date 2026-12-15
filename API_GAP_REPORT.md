@@ -200,7 +200,7 @@ Gửi vào nhóm (bot đang ở trong nhóm, không có webhook, polling thật)
 | Tin gửi | Có tới bot? |
 |---|---|
 | `hello` (không tag) | **Không.** Không có update nào xuất hiện trong ~60 giây polling |
-| `@Bot icheck hello` | Có — `text: "@Bot icheck hello"`, `mentioned: true` |
+| `@Bot icheck hello` | Có — `text: "@Bot icheck hello"` (mention nằm nguyên trong text, Zalo không gửi field đánh dấu mention) |
 | `@Bot icheck /start` | Có — và **command `start` parse được** sau khi sửa mention |
 | `@Bot icheck` (chỉ tag, không nội dung) | Có — `text: "@Bot icheck"`, `command: null` |
 
