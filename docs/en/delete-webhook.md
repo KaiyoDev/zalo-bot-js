@@ -2,7 +2,7 @@
 
 This page describes the `deleteWebhook()` function in `zalo-bot-js`, which deletes the bot's current webhook configuration.
 
-This function is useful when you want to switch bots from webhooks to polling or reset deployment configuration.
+This function is useful when you want to move a bot from webhooks back to polling or reset its deployment configuration.
 
 ## Function signature
 
@@ -12,9 +12,9 @@ deleteWebhook(options?: WebhookOptions): Promise<boolean>
 
 ## When should you use it?
 
-- Switch from webhooks to polling
-- remove old webhooks before reconfiguring
-- test or reset bot status
+- switch from webhooks to polling
+- remove an old webhook before reconfiguring
+- test or reset the bot's status
 
 ## Return value
 
@@ -26,6 +26,8 @@ The function returns `Promise<boolean>`.
 await bot.deleteWebhook();
 ```
 
+> ⚠️ This is required when you move to polling: the Zalo Bot API documents that `getUpdates` does not work while a webhook is registered. Delete it once before calling [startPolling](./start-polling.md).
+
 ## Compatible Alias
 
 The SDK still keeps the alias:
@@ -34,12 +36,12 @@ The SDK still keeps the alias:
 await bot.deleteWebHook();
 ```
 
-If starting a new project, `deleteWebhook()` should be preferred.
+If you are starting a new project, prefer `deleteWebhook()`.
 
 ## Practical note
 
 - after removing the webhook you can switch to `startPolling()`
-- should double check with `getWebhookInfo()` if status needs to be confirmed
+- call `getWebhookInfo()` if you need to confirm the current state
 
 ## Next
 

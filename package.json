@@ -1,39 +1,47 @@
 {
   "name": "zalo-bot-js",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Zero-dependency TypeScript SDK for the Zalo Bot API — polling, webhook, event listeners, and handler-based routing.",
   "homepage": "https://kaiyodev.github.io/zalo-bot-js/",
-  "main": "./dist/src/index.js",
-  "types": "./dist/src/index.d.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/src/index.d.ts",
-      "require": "./dist/src/index.js"
-    }
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
     "README.md",
-    "READMEvi.md"
+    "READMEvi.md",
+    "CHANGELOG.md"
   ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "check": "tsc --noEmit -p tsconfig.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "check": "tsc -p tsconfig.json",
+    "compile:tests": "node -e \"require('node:fs').rmSync('dist-test', { recursive: true, force: true })\" && tsc -p tsconfig.test.json",
     "docs:translate:en": "node ./scripts/translate-docs-vi-to-en.mjs",
     "docs:dev": "vitepress dev docs",
     "docs:build": "vitepress build docs",
     "docs:preview": "vitepress preview docs",
-    "prepack": "npm run build",
-    "prepublishOnly": "npm run build",
-    "test:bot-api": "npm run build && node ./dist/test/bot-api.js",
-    "test:event-debug": "node --env-file=.env ./dist/test/event-debug.js",
-    "test:hello-bot": "node --env-file=.env ./dist/test/hello-bot.js",
-    "test:token": "node --env-file=.env ./dist/test/check-token.js",
-    "test:polling-chat-type": "node --env-file=.env ./dist/test/polling-chat-type.js",
-    "test:debug": "node --env-file=.env ./dist/test/debug-polling.js",
-    "test:mention": "node --env-file=.env ./dist/test/test-mention.js",
-    "smoke": "node -e \"const sdk=require('./dist/src/index.js'); const bot=new sdk.Bot({token:'test-token',request:{initialize:async()=>{},shutdown:async()=>{},post:async()=>({id:'1'})},pollingRequest:{initialize:async()=>{},shutdown:async()=>{},post:async()=>[]}}); if(!sdk.Bot||!sdk.ApplicationBuilder||!sdk.filters){throw new Error('SDK exports are incomplete');} if(typeof bot.on!=='function'||typeof bot.onText!=='function'||typeof bot.startPolling!=='function'||typeof bot.processUpdate!=='function'||typeof bot.setWebHook!=='function'){throw new Error('Node-style bot API is incomplete');} console.log('smoke ok');\"",
-    "test": "npm run check && npm run build && npm run smoke && npm run test:bot-api"
+    "prepare": "npm run build",
+    "test:bot-api": "npm run compile:tests && node ./dist-test/test/bot-api.js",
+    "test:event-debug": "npm run compile:tests && node --env-file=.env ./dist-test/test/event-debug.js",
+    "test:hello-bot": "npm run compile:tests && node --env-file=.env ./dist-test/test/hello-bot.js",
+    "test:token": "npm run compile:tests && node --env-file=.env ./dist-test/test/check-token.js",
+    "test:polling-chat-type": "npm run compile:tests && node --env-file=.env ./dist-test/test/polling-chat-type.js",
+    "test:debug": "npm run compile:tests && node --env-file=.env ./dist-test/test/debug-polling.js",
+    "test:mention": "npm run compile:tests && node --env-file=.env ./dist-test/test/test-mention.js",
+    "smoke": "node ./test/smoke.cjs",
+    "test:pack": "node ./test/pack.cjs",
+    "test": "npm run check && npm run build && npm run smoke && npm run test:pack && npm run test:bot-api"
   },
   "repository": {
     "type": "git",
@@ -55,7 +63,7 @@
   "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
-    "@types/node": "^25.5.2",
+    "@types/node": "^18.19.0",
     "typescript": "^6.0.2",
     "vitepress": "^2.0.0-alpha.12"
   }

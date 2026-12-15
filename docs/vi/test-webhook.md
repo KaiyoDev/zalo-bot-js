@@ -35,17 +35,12 @@ interface TestWebhookResult {
 | Outcome | Ý nghĩa |
 |---|---|
 | `webhook.ok` | Webhook URL phản hồi thành công (2xx) |
-| `webhook.http.403` | Webhook URL bị từ chối với 403 (WAF/CDN chặn) |
-| `webhook.http.404` | Webhook URL trả về 404 (endpoint chưa deploy) |
-| `webhook.http.5xx` | Lỗi server của bạn |
-| `webhook.http.other` | Response không phải 2xx (ví dụ redirect 3xx) |
-| `webhook.err.tls` | Lỗi bắt tay TLS (cert issue) |
-| `webhook.err.dns` | Không thể phân giải DNS |
-| `webhook.err.timeout` | Webhook URL không phản hồi trong thời gian cho phép |
-| `webhook.err.conn` | Không thể kết nối từ phía Zalo |
-| `webhook.err.proxy` | Lỗi proxy |
-| `webhook.err.blocked` | URL trỏ đến địa chỉ bị chặn (localhost, IP nội bộ, tên miền Zalo) |
-| `webhook.err.other` | Lỗi không xác định |
+| `webhook.http.403` | Webhook URL từ chối request với 403 — thường do WAF/CDN, IP allowlist hoặc chặn theo `User-Agent` |
+| `webhook.http.404` | Webhook URL trả về 404 — endpoint chưa deploy hoặc không nhận POST |
+| `webhook.http.5xx` | Server của bạn gặp lỗi khi xử lý request |
+| `webhook.http.other` | Response không phải 2xx, ví dụ redirect 3xx — Zalo không tự theo redirect, hãy đăng ký URL cuối cùng |
+| `webhook.err.tls` | Lỗi bắt tay TLS — chuỗi chứng chỉ không đầy đủ, hết hạn hoặc do CA nội bộ cấp |
+| `webhook.err.unreachable` | Không nhận được phản hồi nào từ Webhook URL — hostname không phân giải được, không kết nối được từ hệ thống Zalo, endpoint phản hồi quá chậm hoặc URL trỏ tới địa chỉ không được phép |
 
 ## Ví dụ
 

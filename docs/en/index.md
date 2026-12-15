@@ -13,7 +13,7 @@ hero:
       text: API Reference
       link: /en/api-reference
     - theme: alt
-      text: Đọc tiếng Việt
+      text: Read in Vietnamese
       link: /vi/
 
 features:

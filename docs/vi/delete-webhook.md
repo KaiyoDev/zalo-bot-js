@@ -26,6 +26,8 @@ Hàm trả về `Promise<boolean>`.
 await bot.deleteWebhook();
 ```
 
+> ⚠️ Đây là bước bắt buộc nếu bạn chuyển sang polling: theo tài liệu Zalo Bot API, `getUpdates` không hoạt động khi bot còn đăng ký webhook. Xoá webhook một lần trước khi gọi [startPolling](./start-polling.md).
+
 ## Alias tương thích
 
 SDK vẫn giữ alias:

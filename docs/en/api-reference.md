@@ -18,6 +18,7 @@ If you are just getting started, read [Getting started](./getting-started.md) fi
 - [sendPhoto](./send-photo.md)
 - [sendSticker](./send-sticker.md)
 - [sendVoice](./send-voice.md)
+- [sendFile](./send-file.md)
 - [sendChatAction](./send-chat-action.md)
 
 ## Webhook group
@@ -32,6 +33,7 @@ If you are just getting started, read [Getting started](./getting-started.md) fi
 
 - [on](./on.md)
 - [onText](./on-text.md)
+- [onUpdate](./on-update.md)
 - [processUpdate](./process-update.md)
 
 ## `Message` helper group

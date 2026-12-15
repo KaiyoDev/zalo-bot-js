@@ -109,6 +109,10 @@ if (update?.message) {
 
 Khi tự viết polling thủ công, bạn nên cập nhật `offset` để tránh đọc lại update cũ.
 
+**Nhưng:** payload thật của Zalo **không có `update_id`**. Mỗi lần `getUpdates` trả về là sự kiện đã được lấy khỏi hàng đợi, nên thực tế không có gì để `offset` ack. Code dưới đây chỉ có tác dụng nếu payload có `update_id`; SDK vẫn kiểm tra trước khi cộng.
+
+Hệ quả cần biết: nếu process chết giữa lúc nhận update và lúc xử lý, sự kiện đó mất, không có cách nhận lại.
+
 Ví dụ:
 
 ```ts

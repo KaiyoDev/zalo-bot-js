@@ -6,12 +6,12 @@ This page describes `CommandHandler` in `zalo-bot-js`, a handler used to capture
 
 ## How it works
 
-This Handler:
+This handler:
 
-1. read `update.message?.text`
-2. separate the first word by space
-3. compare with `/${command}`
-4. if matched, call callback with `CallbackContext`
+1. reads `update.message?.text`
+2. splits off the first word at the first space
+3. compares it with `/${command}`
+4. calls the callback with a `CallbackContext` when it matches
 
 ## For example
 
@@ -31,9 +31,9 @@ void app.runPolling();
 
 ## `CallbackContext`
 
-In the callback, `ctx.args` contains the parameters after command.
+Inside the callback, `ctx.args` holds the arguments that follow the command.
 
-Example with text:
+For example, given the text:
 
 ```text
 /start abc
@@ -47,12 +47,12 @@ then `ctx.args` would be:
 
 ## When should you use it?
 
-- you want to catch the command explicitly with the syntax `/name`
+- you want to handle a command explicitly with the `/name` syntax
 - you are using `Application` instead of `bot.onText()`
 
 ## Next
 
-- See [MessageHandler](./message-handler.md) for processing by filter.
+- See [MessageHandler](./message-handler.md) to process messages by filter.
 - See [CallbackContext](./callback-context.md) to understand received callback data.
 
 Last updated: April 5, 2026

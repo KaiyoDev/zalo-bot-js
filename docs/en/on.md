@@ -16,6 +16,9 @@ on(event: BotEvent, callback: BotEventCallback): this
 - `text`
 - `photo`
 - `sticker`
+- `voice`
+- `file`
+- `link`
 - `command`
 
 ## Callback shape
@@ -48,6 +51,41 @@ bot.on("message", async (message, metadata) => {
 - `on("message")` is the broadest listener
 - `on("text")` runs only when the message has text
 - if you need regex matching, use [onText](./on-text.md)
+
+## Groups deliver only two kinds of event
+
+Per the Zalo Bot API documentation, once a bot is added to a group it **only receives an event** when:
+
+| Kind | When |
+| --- | --- |
+| Reply (quote) | someone replies directly to a message the bot sent |
+| Mention | someone types `@` and picks the bot name in a message |
+
+Ordinary group messages — including a bare `"/start"` or a name call such as `"bot please"` — are **never sent to your server**. There is no workaround on the SDK side, because the event does not exist.
+
+Inside a group, these forms still arrive correctly:
+
+```ts
+"/start"           // does not arrive in a group
+"/start@MyBot"     // arrives, command = start
+"@MyBot /start"    // arrives, command = start
+"@MyBot some text" // arrives, text event (not a command)
+```
+
+Use `mentionFilter()` to only act when the bot is mentioned:
+
+```ts
+import { mentionFilter, stripMention } from "zalo-bot-js";
+
+app.addMessage(mentionFilter(), async (update) => {
+  const text = update.message?.text ?? "";
+  await update.message?.replyText(`You mentioned the bot: ${stripMention(text, "MyBot")}`);
+});
+```
+
+`stripMention(text, ...names)` removes the leading `@Name` so you get exactly what the user typed. Pass the bot account name and/or the display name; both match case-insensitively, a display name may contain a space, and a mention of somebody else is left alone once a name is known.
+
+A 1-on-1 chat receives **every** message, so keyword triggers work there with `onText(/^bot\b/i)`.
 
 ## Next
 

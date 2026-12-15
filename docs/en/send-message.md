@@ -33,7 +33,7 @@ sendMessage(
 
 ## Rich text formatting
 
-Bot supports two ways to send formatted messages:
+The Bot API supports two ways to send formatted messages:
 
 ### Option 1: `parse_mode`
 

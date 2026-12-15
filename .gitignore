@@ -140,29 +140,13 @@ vite.config.ts.timestamp-*
 
 # Python
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
-*.pyw
-*.pyz
+*.py[cod]
 *.pywz
 *.pyzw
-*.pyzp
-*.pywp
-*.pyz
-*.pywp
-*.pyzp
-*.pywp
-*.pyzp
-*.pywp
-*.pyzp
-*.pywp
-*.pyzp
-*.pywp
-*.pyzp
-*.pywp
-*.pyzp
-*.pywp
+
+# Local scratch and test build output
+.tmp/
+dist-test/
 
 # Cursor
 .cursor/

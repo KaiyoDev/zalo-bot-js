@@ -1,6 +1,6 @@
 # testWebhook
 
-This page describes the `testWebhook()` function in `zalo-bot-js`, used to immediately verify whether the bot's current webhook URL is reachable and responding correctly from Zalo's servers.
+This page describes the `testWebhook()` function in `zalo-bot-js`, used to immediately verify whether the bot's current webhook URL is reachable and responding correctly to Zalo's servers.
 
 Use this function after calling `setWebhook()` or whenever you suspect the bot is not receiving events, before contacting support.
 
@@ -15,7 +15,7 @@ testWebhook(): Promise<TestWebhookResult | undefined>
 - diagnose webhook delivery issues
 - verify webhook URL after deployment
 - confirm endpoint is reachable from Zalo's infrastructure
-- avoid contact support for webhook problems
+- avoid opening a support ticket for webhook problems
 
 ## Return value
 
@@ -35,17 +35,12 @@ interface TestWebhookResult {
 | Outcome | Meaning |
 |---|---|
 | `webhook.ok` | Webhook URL responded successfully (2xx) |
-| `webhook.http.403` | Webhook URL rejected with 403 (WAF/CDN block) |
-| `webhook.http.404` | Webhook URL returned 404 (endpoint not deployed) |
-| `webhook.http.5xx` | Server error on your side |
-| `webhook.http.other` | Non-2xx response (e.g., redirect 3xx) |
-| `webhook.err.tls` | TLS handshake failure (cert issue) |
-| `webhook.err.dns` | DNS resolution failure |
-| `webhook.err.timeout` | Webhook URL did not respond in time |
-| `webhook.err.conn` | Connection failure from Zalo's side |
-| `webhook.err.proxy` | Proxy connection failure |
-| `webhook.err.blocked` | URL points to blocked address (localhost, internal IP, Zalo domain) |
-| `webhook.err.other` | Unknown error |
+| `webhook.http.403` | Webhook URL rejected the request with 403 — usually a WAF/CDN rule, an IP allowlist, or a blocked `User-Agent` |
+| `webhook.http.404` | Webhook URL returned 404 — the endpoint is not deployed or does not accept POST |
+| `webhook.http.5xx` | Your server failed while handling the request |
+| `webhook.http.other` | Non-2xx response, for example a 3xx redirect — Zalo does not follow redirects, so register the final URL |
+| `webhook.err.tls` | TLS handshake failure — incomplete, expired, or privately issued certificate chain |
+| `webhook.err.unreachable` | No response from the webhook URL — DNS failure, no route from Zalo, an endpoint that answers too slowly, or a URL pointing at a disallowed address |
 
 ## Example
 

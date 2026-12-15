@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to the same ref makes the previous run pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # `engines` promises Node >= 18, so the floor is tested, not assumed.
+        node-version: [18, 20]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Each phase is its own step so a failure names the phase in the run page
+      # instead of collapsing into one red "npm test".
+      - name: Type-check
+        run: npm run check
+
+      - name: Build
+        run: npm run build
+
+      - name: Smoke the published entry point
+        run: npm run smoke
+
+      - name: Check the published file list
+        run: npm run test:pack
+
+      - name: Behaviour suite
+        run: npm run test:bot-api
+
+      # VitePress 2 needs a newer Node, and the docs are built on one leg only.
+      - name: Build the docs
+        if: matrix.node-version == 20
+        run: npm run docs:build

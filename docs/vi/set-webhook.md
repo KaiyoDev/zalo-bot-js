@@ -8,7 +8,17 @@ Nếu bạn đang chuyển bot sang mô hình production hoặc muốn nhận up
 
 ```ts
 setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<WebhookResult | undefined>
+setWebhook(url: string, options: SetWebhookOptions): Promise<WebhookResult | undefined>
 ```
+
+Hai dạng gọi tương đương nhau, chọn dạng nào đọc dễ hơn:
+
+```ts
+await bot.setWebhook(url, "secret-token");                                  // vị trí
+await bot.setWebhook(url, { secretToken: "secret-token", dropPendingUpdates: true });  // options
+```
+
+Secret là **bắt buộc**. API đánh dấu `secret_token` là bắt buộc và từ chối webhook không có secret, nên SDK ném lỗi trước khi gửi nếu thiếu secret hoặc secret không nằm trong khoảng 8–256 ký tự.
 
 ## Khi nào nên dùng
 
@@ -23,7 +33,7 @@ setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<
 | --- | --- | --- | --- |
 | `url` | `string` | Có | URL public HTTPS để nhận webhook |
 | `secretToken` | `string` | Có | Secret key (8–256 ký tự) gửi trong header `X-Bot-Api-Secret-Token` |
-| `options` | `WebhookOptions` | Không | Tùy chọn: `dropPendingUpdates`, `requestOptions` |
+| `options` | `WebhookOptions` | Không | Chỉ `requestOptions`. `dropPendingUpdates` được nhận để tương thích nhưng không được gửi, vì API không có tham số này |
 
 > ⚠️ URL phải có thể truy cập được từ internet công khai. Các địa chỉ như `localhost`, `127.0.0.1`, IP nội bộ (`192.168.x.x`, `10.x.x.x`) sẽ bị từ chối. Nếu đang phát triển local, hãy dùng tunnel như ngrok hoặc Cloudflare Tunnel.
 
@@ -42,6 +52,7 @@ interface WebhookVerificationResult {
 interface WebhookResult {
   url: string;
   updatedAt?: number;           // timestamp ms
+  updatedAtMs?: number;         // cùng giá trị, tên thống nhất với WebhookInfo
   verification?: WebhookVerificationResult;
   raw?: JsonObject;
 }

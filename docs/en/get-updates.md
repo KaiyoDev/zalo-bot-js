@@ -82,7 +82,7 @@ if (update?.message) {
 
 ## Practical notes
 
-- if you write manual polling, update `offset` to avoid re-reading old updates
+- if you write manual polling, update `offset` to avoid re-reading old updates — but note that the live payload has **no `update_id`**, so `update.updateId` is always `undefined` and `offset` has nothing to acknowledge. Each `getUpdates` call removes what it returns, so an event lost while your process is down cannot be fetched again
 - `eventTypes` are derived by the SDK from message content, such as `message`, `text`, `command`, `photo`, and `sticker`
 
 ## Next

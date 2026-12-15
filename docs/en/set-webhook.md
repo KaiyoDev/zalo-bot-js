@@ -8,7 +8,17 @@ If you are moving the bot to a production-style deployment or want push-based up
 
 ```ts
 setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<WebhookResult | undefined>
+setWebhook(url: string, options: SetWebhookOptions): Promise<WebhookResult | undefined>
 ```
+
+Both forms are equivalent; pick whichever reads better:
+
+```ts
+await bot.setWebhook(url, "secret-token");                                  // positional
+await bot.setWebhook(url, { secretToken: "secret-token", dropPendingUpdates: true });  // options
+```
+
+The secret is **required**. The API marks `secret_token` as required and rejects a webhook registered without it, so the SDK throws before sending when the secret is missing or is not 8–256 characters.
 
 ## When to use it
 
@@ -23,7 +33,7 @@ setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<
 | --- | --- | --- | --- |
 | `url` | `string` | Yes | Public HTTPS URL to receive webhook events |
 | `secretToken` | `string` | Yes | Secret key (8–256 chars) sent in `X-Bot-Api-Secret-Token` header |
-| `options` | `WebhookOptions` | No | Optional: `dropPendingUpdates`, `requestOptions` |
+| `options` | `WebhookOptions` | No | `requestOptions` only. `dropPendingUpdates` is accepted for compatibility but never sent, because the API does not take it |
 
 > ⚠️ The URL must be publicly accessible from the internet. `localhost`, `127.0.0.1`, private IPs (`192.168.x.x`, `10.x.x.x`), and Zalo internal domains will be rejected. Use a tunnel service like ngrok or Cloudflare Tunnel for local development.
 
@@ -42,6 +52,7 @@ interface WebhookVerificationResult {
 interface WebhookResult {
   url: string;
   updatedAt?: number;           // milliseconds timestamp
+  updatedAtMs?: number;         // same value, named the same as on WebhookInfo
   verification?: WebhookVerificationResult;
   raw?: JsonObject;
 }

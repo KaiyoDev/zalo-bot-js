@@ -1,4 +1,5 @@
 import {
+  ApiError,
   BadRequest,
   ChatMigrated,
   Conflict,
@@ -18,22 +19,39 @@ import type {
   RetryPolicy,
 } from "../types";
 
+/**
+ * A request body. `undefined` and `null` values are dropped before sending,
+ * while an empty string is kept.
+ */
 export interface RequestPayload {
   [key: string]: string | number | boolean | null | undefined | unknown;
 }
 
+/** A raw transport answer: the HTTP status and the body as text. */
 export interface TransportResponse {
   status: number;
   body: string;
 }
 
+/**
+ * Base class for a transport. A subclass implements one HTTP call; `post` and
+ * `requestWrapper` add JSON decoding, error mapping and retries on top of it.
+ */
 export abstract class BaseRequest {
+  /**
+   * Default read timeout of the transport, in **milliseconds**. Note that
+   * `RequestOptions.readTimeout`, which a caller passes per request, is in
+   * seconds and wins over this value.
+   */
   abstract readonly readTimeout?: number;
 
+  /** Prepares the transport, once, before the first request. */
   abstract initialize(): Promise<void>;
 
+  /** Releases whatever `initialize` acquired. */
   abstract shutdown(): Promise<void>;
 
+  /** Performs a single HTTP call and returns the raw answer, unparsed. */
   protected abstract doRequest(
     url: string,
     method: "GET" | "POST",
@@ -41,6 +59,13 @@ export abstract class BaseRequest {
     options?: RequestOptions,
   ): Promise<TransportResponse>;
 
+  /**
+   * POSTs a JSON body and returns its `result` field.
+   *
+   * Zalo reports failures with HTTP 200 and `ok: false`, so the body decides the
+   * outcome: a failing body throws, except `getUpdates` answering `error_code`
+   * 408, which is an empty long poll and returns `undefined`.
+   */
   async post(
     url: string,
     data?: RequestPayload,
@@ -48,9 +73,27 @@ export abstract class BaseRequest {
   ): Promise<JsonObject | JsonObject[] | boolean | undefined> {
     const response = await this.requestWrapper(url, "POST", data, options);
     const json = this.parseJsonPayload(response.body);
+
+    // Zalo reports failures with HTTP 200 and ok:false, so the error_code in
+    // the body is the real source of truth, not the status line.
+    if (json.ok === false) {
+      const errorCode = typeof json.error_code === "number" ? json.error_code : undefined;
+      // A long poll that closes with nothing in it answers ok:false, error_code 408.
+      if (errorCode === 408 && url.endsWith("/getUpdates")) {
+        return undefined;
+      }
+
+      throw mapApiError(json);
+    }
+
     return json.result as JsonObject | JsonObject[] | boolean | undefined;
   }
 
+  /**
+   * Sends the call through the retry policy and returns the first 2xx answer.
+   * Non-2xx statuses become SDK errors, and both hooks run on success and on
+   * failure; an aborted signal stops further attempts.
+   */
   protected async requestWrapper(
     url: string,
     method: "GET" | "POST",
@@ -68,7 +111,7 @@ export abstract class BaseRequest {
         data: data as Record<string, unknown> | undefined,
         attempt,
       };
-      await options?.hooks?.beforeRequest?.(attemptContext);
+      await this.callBeforeRequestHook(options, attemptContext);
 
       let response: TransportResponse | undefined;
       let error: unknown;
@@ -102,13 +145,14 @@ export abstract class BaseRequest {
         throw error;
       }
 
-      await sleep(this.computeRetryDelayMs(attempt, retryPolicy), options?.signal);
+      await sleep(this.computeRetryDelayMs(attempt, retryPolicy, error), options?.signal);
       attempt += 1;
     }
 
     throw new NetworkError("Request retry loop exhausted unexpectedly");
   }
 
+  /** Parses a body, throwing `ZaloError` when it is not valid JSON. */
   protected parseJsonPayload(payload: string): JsonObject {
     try {
       return JSON.parse(payload) as JsonObject;
@@ -131,11 +175,17 @@ export abstract class BaseRequest {
     }
 
     if (response.status === 403) {
-      return new Forbidden(description);
+      // The API documents 403 as an internal server error, not a denial.
+      return new NetworkError(description);
     }
 
-    if (response.status === 401 || response.status === 404) {
+    if (response.status === 401) {
       return new InvalidToken(description);
+    }
+
+    if (response.status === 404) {
+      // Documented as "wrong path or unknown API", not a bad token.
+      return new BadRequest(description);
     }
 
     if (response.status === 400) {
@@ -165,7 +215,16 @@ export abstract class BaseRequest {
     return policy.retryOn.includes(kind);
   }
 
-  private computeRetryDelayMs(attempt: number, policy: Required<RetryPolicy>): number {
+  private computeRetryDelayMs(
+    attempt: number,
+    policy: Required<RetryPolicy>,
+    error: unknown,
+  ): number {
+    // The server knows better than our backoff curve how long flood control lasts.
+    if (error instanceof RetryAfter) {
+      return Math.max(0, error.retryAfter) * 1000;
+    }
+
     const base = policy.baseDelayMs * 2 ** Math.max(attempt - 1, 0);
     const bounded = Math.min(policy.maxDelayMs, base);
     if (policy.jitterRatio <= 0) {
@@ -177,11 +236,50 @@ export abstract class BaseRequest {
     return Math.floor(min + Math.random() * (max - min));
   }
 
+  private async callBeforeRequestHook(
+    options: RequestOptions | undefined,
+    context: RequestAttemptContext,
+  ): Promise<void> {
+    try {
+      await options?.hooks?.beforeRequest?.(context);
+    } catch {
+      // Hooks are observer code: a throwing hook must not change the request outcome.
+    }
+  }
+
   private async callAfterResponseHook(
     options: RequestOptions | undefined,
     context: RequestResponseContext,
   ): Promise<void> {
-    await options?.hooks?.afterResponse?.(context);
+    try {
+      await options?.hooks?.afterResponse?.(context);
+    } catch {
+      // Hooks are observer code: a throwing hook must not change the request outcome.
+    }
+  }
+}
+
+function mapApiError(payload: JsonObject): ZaloError {
+  const errorCode = typeof payload.error_code === "number" ? payload.error_code : undefined;
+  const description =
+    typeof payload.description === "string" && payload.description.length > 0
+      ? payload.description
+      : "Request was rejected by the server";
+
+  switch (errorCode) {
+    case 400:
+      return new BadRequest(description);
+    case 401:
+      return new InvalidToken(description);
+    case 404:
+      return new BadRequest(description);
+    case 408:
+      return new TimedOut(description);
+    case 403:
+    case 503:
+      return new NetworkError(description);
+    default:
+      return new ApiError(description, errorCode);
   }
 }
 

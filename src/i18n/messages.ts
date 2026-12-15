@@ -40,8 +40,8 @@ export const messages: Record<SupportedLanguage, MessageDictionary> = {
     "reply.start": "Xin chào! Bot đã nhận lệnh /start.",
     "reply.hello": "Xin chào! Bot đang hoạt động bình thường.",
     "error.invalidTokenInput":
-      "Bạn phải truyền token bot lấy từ https://bot.zapps.vn/docs/create-bot/.",
-    "error.rejectedToken": "Token `{token}` đã bị máy chủ từ chối.",
+      "Bạn phải truyền token bot lấy từ https://bot.zapps.me/docs/create-bot/.",
+    "error.rejectedToken": "Token bot đã bị máy chủ từ chối.",
     "error.invalidGetMePayload": "Bot API trả về payload getMe không hợp lệ.",
     "error.invalidMessagePayload": "Bot API trả về payload tin nhắn không hợp lệ.",
     "error.invalidMessageWithoutChatContext":
@@ -63,8 +63,8 @@ export const messages: Record<SupportedLanguage, MessageDictionary> = {
     "reply.start": "Hello! The bot received the /start command.",
     "reply.hello": "Hello! The bot is running correctly.",
     "error.invalidTokenInput":
-      "You must pass the bot token from https://bot.zapps.vn/docs/create-bot/.",
-    "error.rejectedToken": "The token `{token}` was rejected by the server.",
+      "You must pass the bot token from https://bot.zapps.me/docs/create-bot/.",
+    "error.rejectedToken": "The bot token was rejected by the server.",
     "error.invalidGetMePayload": "Bot API returned an invalid getMe payload.",
     "error.invalidMessagePayload": "Bot API returned an invalid message payload.",
     "error.invalidMessageWithoutChatContext":

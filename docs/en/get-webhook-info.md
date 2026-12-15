@@ -24,9 +24,12 @@ Returns `Promise<WebhookInfo | undefined>`.
 interface WebhookInfo {
   url: string;
   updatedAt?: string;
+  updatedAtMs?: number;
   raw?: JsonObject;
 }
 ```
+
+`updatedAt` keeps its original string form so existing code keeps working. Use `updatedAtMs` to compare instants; `WebhookResultModel` (the `setWebhook` result) exposes the same field name.
 
 ## Example
 

@@ -1,6 +1,6 @@
 # zalo-bot-js
 
-![zalo-bot-js](image/zalo-bot-js.png)
+![zalo-bot-js](https://raw.githubusercontent.com/KaiyoDev/zalo-bot-js/main/image/zalo-bot-js.png)
 
 `zalo-bot-js` là SDK TypeScript **không phụ thuộc thư viện bên thứ ba** dành cho Zalo Bot API, được thiết kế cho nhà phát triển Node.js muốn có một bot runtime gọn nhẹ với polling, webhook, event listeners và cấu trúc TypeScript chuẩn mực.
 
@@ -14,14 +14,16 @@
 |---|---|
 | **Zero dependencies** | Không có runtime dependency — chỉ cần Node.js 18+ |
 | **Polling** | `startPolling()` với long-polling, retry policy, timeout profiles |
-| **Webhook** | `setWebhook()`, `testWebhook()`, xác thực token qua header |
-| **Event listeners** | `on("message" \| "text" \| "photo" \| "sticker" \| "voice" \| "command")` |
+| **Webhook** | `setWebhook()`, `testWebhook()`, `createWebhookHandler()` dựng endpoint trong một lời gọi, xác thực token qua header |
+| **Event listeners** | `on("message" \| "text" \| "photo" \| "sticker" \| "voice" \| "file" \| "link" \| "command")` |
 | **Regex text matching** | `onText(/pattern/, callback)` với `offText()` |
 | **Command handler** | `bot.command("/name", callback)` — case-insensitive, parse args tự động |
+| **Update hook** | `onUpdate()` / `offUpdate()` — nhận mọi update trước khi phân phối, kể cả sự kiện không có message |
 | **Handler-based API** | `ApplicationBuilder` + `CommandHandler` + `MessageHandler` + `filters` |
-| **Gửi tin nhắn** | `sendMessage`, `sendPhoto`, `sendSticker`, `sendVoice`, `sendPhotos` (multi) |
-| **Quản lý chat** | `banChatMember`, `promoteChatAdmin`, `setChatKeyboard`, v.v. |
-| **File API** | `uploadFile`, `getFileInfo`, `getFileDownloadUrl` |
+| **Gửi tin nhắn** | `sendMessage`, `sendPhoto`, `sendSticker`, `sendVoice`, `sendFile`, `sendPhotos` (multi) |
+| **Tải tệp cục bộ** | Gửi ảnh/voice/tệp từ máy bot bằng `multipart/form-data` (`FileInput`) |
+| **Quản lý chat** | `banChatMember`, `promoteChatAdmin`, `setChatKeyboard` — thử nghiệm, không có trong tài liệu chính thức |
+| **File API** | `uploadFile`, `getFileInfo`, `getFileDownloadUrl` — đã `@deprecated`, không có trong tài liệu chính thức |
 | **i18n** | Tiếng Việt (`vi`) và tiếng Anh (`en`) cho log/runtime messages |
 | **Retry & Timeout** | Cấu hình được `maxAttempts`, `baseDelayMs`, `timeoutProfile`, request hooks |
 
@@ -161,17 +163,39 @@ bot.on("text", async (message) => {
 
 ### Gửi tin nhắn
 
+Đây là các endpoint gửi tin mà Zalo có tài liệu:
+
 | Phương thức | Mô tả |
 |---|---|
 | `bot.sendMessage(chatId, text, opts?)` | Gửi văn bản, hỗ trợ `parse_mode` & `text_styles` |
 | `bot.sendPhoto(chatId, caption, url, opts?)` | Gửi ảnh |
-| `bot.sendPhotos(chatId, urls[], caption?, opts?)` | Gửi nhiều ảnh tuần tự (fallback album) |
+| `bot.sendPhotos(chatId, urls[], caption?, opts?)` | Helper của SDK, không phải endpoint: gọi `sendPhoto` lần lượt với caption `[N/M]`, tắt nhãn bằng `{ showIndex: false }` |
 | `bot.sendSticker(chatId, stickerId, opts?)` | Gửi sticker |
-| `bot.sendVoice(chatId, voiceUrl, opts?)` | Gửi voice 1-1 (.aac) |
-| `bot.sendChatAction(chatId, "typing")` | Gửi action typing |
+| `bot.sendVoice(chatId, voiceUrl, opts?)` | Gửi voice, chỉ `.aac`, tối đa 16 MB, dùng được cho chat 1-1 và nhóm |
+| `bot.sendFile(chatId, fileUrl, fileName?, caption?, opts?)` | Gửi tệp |
+| `bot.sendChatAction(chatId, "typing")` | Gửi action `typing` hoặc `upload_photo` |
+
+`sendPhoto`, `sendVoice` và `sendFile` còn nhận tệp cục bộ dạng `{ data: Uint8Array, filename, contentType? }` và gửi bằng `multipart/form-data`.
+
+### Thử nghiệm — không có trong tài liệu chính thức
+
+Zalo chỉ có tài liệu cho mười hai endpoint: `getMe`, `getUpdates`, `setWebhook`, `deleteWebhook`, `getWebhookInfo`, `testWebhook`, `sendMessage`, `sendPhoto`, `sendSticker`, `sendVoice`, `sendFile`, `sendChatAction`. Các lệnh dưới đây không nằm trong danh sách đó.
+
+SDK vẫn giữ chúng, nhưng hãy coi là **chưa được xác minh**: tài liệu chính thức không mô tả, client tham chiếu của Zalo không định nghĩa, và chưa có nguồn nào trong repo này xác nhận tên endpoint, tham số hay phản hồi tồn tại trên API thật. Mỗi lệnh gửi POST tới endpoint cùng tên; với các lệnh trả về `boolean`, request hoàn tất được báo là thành công.
+
+| Phương thức | Ghi chú |
+|---|---|
 | `bot.editMessageText(chatId, messageId, text)` | Sửa tin nhắn |
 | `bot.deleteMessage(chatId, messageId)` | Xóa tin nhắn |
-| `bot.pinMessage(chatId, messageId)` | Ghim tin nhắn |
+| `bot.pinMessage(chatId, messageId)` / `bot.unpinMessage(chatId, messageId)` | Ghim / bỏ ghim |
+| `bot.banChatMember(chatId, userId)` / `bot.unbanChatMember(chatId, userId)` | Chặn / bỏ chặn thành viên |
+| `bot.promoteChatAdmin(chatId, userId)` / `bot.demoteChatAdmin(chatId, userId)` | Thêm / bỏ quyền admin |
+| `bot.setChatKeyboard(chatId, keyboardJson)` / `bot.deleteChatKeyboard(chatId)` | Đặt / xóa bàn phím |
+| `bot.uploadFile(fileUrl)` / `bot.getFileInfo(fileId)` / `bot.getFileDownloadUrl(fileId)` | Đã đánh dấu `@deprecated` trong source, chỉ giữ để code cũ còn biên dịch |
+
+### Trường không có trong tài liệu: `reply_to_message_id`
+
+`reply_to_message_id` không có trong tài liệu chính thức. `sendMessage` chỉ mô tả `chat_id`, `text`, `parse_mode` và `text_styles`; `sendPhoto` chỉ mô tả `chat_id`, `photo` và `caption`. Client tham chiếu của Zalo vẫn gửi trường này, nên SDK giữ tùy chọn và gửi kèm khi bạn đặt. Không có gì bảo đảm API sẽ xử lý nó.
 
 ### Webhook
 
@@ -190,6 +214,8 @@ bot.on("text", cb)          // tin nhắn text
 bot.on("photo", cb)         // tin nhắn ảnh
 bot.on("sticker", cb)       // tin nhắn sticker
 bot.on("voice", cb)         // tin nhắn giọng nói
+bot.on("file", cb)          // tin nhắn dạng tệp
+bot.on("link", cb)          // tin nhắn liên kết
 bot.on("command", cb)       // tin nhắn có command
 
 bot.once(event, cb)         // chỉ chạy 1 lần
@@ -199,6 +225,8 @@ bot.onText(regex, cb)       // regex match trên text
 bot.offText(regex, cb)      // xoá text listener
 
 bot.command("/name", cb)    // command handler
+bot.onUpdate(cb)            // mọi update trước khi phân phối (kể cả sự kiện không có message)
+bot.offUpdate(cb)           // xoá update listener
 bot.onError(handler)        // global error handler
 ```
 
@@ -260,14 +288,16 @@ SDK throw các lỗi kế thừa từ `ZaloError`:
 
 | Error | Ý nghĩa |
 |---|---|
-| `InvalidToken` | Token không hợp lệ |
-| `NetworkError` | Lỗi mạng / fetch thất bại |
-| `TimedOut` | Request hết timeout |
-| `BadRequest` | API trả 400 |
-| `Forbidden` | API trả 403 |
-| `Conflict` | Xung đột (webhook đang tồn tại) |
-| `RetryAfter` | Cần retry sau N giây |
-| `ZaloError` | Lỗi chung từ Zalo API |
+| `InvalidToken` | Token không hợp lệ (`error_code` 401) |
+| `NetworkError` | Lỗi mạng / fetch thất bại, hoặc `error_code` 403 và 503 |
+| `TimedOut` | Request hết timeout (`error_code` 408) |
+| `BadRequest` | `error_code` 400 hoặc 404 (sai đường dẫn, không phải sai token) |
+| `Conflict` | HTTP 409 |
+| `RetryAfter` | Flood control; chờ đúng `retry_after` giây của server |
+| `ApiError` | Server từ chối trong body với `error_code` không có lớp riêng; `errorCode` giữ mã đó (ví dụ 426) |
+| `ZaloError` | Lớp gốc của mọi lỗi SDK throw |
+
+`Forbidden` vẫn được export nhưng SDK không throw: một HTTP 403 được báo là `NetworkError`, đúng như tài liệu Zalo mô tả (lỗi phía server, không phải bị từ chối quyền).
 
 ---
 
@@ -281,21 +311,22 @@ npm test             # full test suite
 npm run test:bot-api # integration test với API thực
 ```
 
-Script test cần token thật:
+Script test cần token thật (Node 20.6+ mới có `--env-file`; trên Node 18 hãy export biến môi trường thay vì dùng cờ này):
 
 ```bash
-node --env-file=.env ./dist/test/check-token.js
-node --env-file=.env ./dist/test/hello-bot.js
-node --env-file=.env ./dist/test/event-debug.js
+node --env-file=.env ./dist-test/test/check-token.js
+node --env-file=.env ./dist-test/test/hello-bot.js
+node --env-file=.env ./dist-test/test/event-debug.js
 ```
 
 ---
 
 ## Hạn chế hiện tại
 
-- Chưa hỗ trợ multipart media upload
-- Chưa có album send native một lệnh — dùng `sendPhotos()` làm fallback
-- Chưa bundle framework adapter (Express, Fastify, Hono, …)
+- Chỉ mười hai endpoint có tài liệu của Zalo là bề mặt được hỗ trợ; mọi lệnh trong mục "Thử nghiệm" đều chưa được xác minh
+- Chưa có album send native một lệnh: `photo` dạng mảng trả 400 "Parameters are in an invalid format", field `photos` trả 400 "Either photo (a URL) or a photo file part is required" — đều thử với API thật. `sendPhotos()` là fallback, gửi từng ảnh bằng `sendPhoto`
+- Chưa bundle framework adapter (Express, Fastify, Hono, …); `createWebhookHandler()` nhận `req`/`res` theo cấu trúc nên dùng được với `node:http` và Express
+- `Application` dừng ở handler đầu tiên khớp; cần nhiều handler cùng chạy cho một update thì dùng listener của `Bot`
 
 ---
 
