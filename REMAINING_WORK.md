@@ -11,7 +11,7 @@ Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — khô
 |---|---|---|---|
 | A1 | ~~**Chưa lên version.**~~ **Đã chốt: 0.3.0.** `package.json` và `package-lock.json` đã lên `0.3.0`, `CHANGELOG.md` chuyển `## Unreleased` thành `## 0.3.0 — 2026-12-15`, PR #3 đang mở vào `main` | Bản minor nên 13 endpoint chỉ `@deprecated`, không xoá | Muốn xoá hẳn thì để dành cho một bản major sau |
 | A2 | ~~**13 endpoint ngoài tài liệu.**~~ **Đã chốt bằng API thật (2026-12): cả 13 trả `error_code: 404` — "sai đường dẫn hoặc tên API không hợp lệ" — nên chúng không tồn tại.** Cả 13 method đã được đánh dấu `@deprecated` trong `src/core/Bot.ts`, giữ lại để code 0.2.x còn compile | Bằng chứng tái lập được: `node scripts/probe-api.mjs endpoints` với token thật | Còn lại là quyết định của A1: lên major thì xoá hẳn, lên minor thì giữ `@deprecated` |
-| A3 | **Số phận docs song ngữ.** `scripts/translate-docs-vi-to-en.mjs` vẫn còn nhưng `translate-google` không có trong devDependencies | Cần chọn: bỏ máy dịch để viết tay, hay thêm dependency. Hiện 37 trang mỗi ngôn ngữ; 10 file `docs/en` còn khớp grep tiếng Việt nhưng chỉ trong code mẫu (`"Xin chào!"`) và dấu câu | `npm run docs:translate:en` là lệnh chết |
+| A3 | **Số phận docs song ngữ.** `scripts/translate-docs-vi-to-en.mjs` vẫn còn nhưng `translate-google` không có trong devDependencies | Đo lại: **6** file `docs/en` còn khớp grep tiếng Việt (application, callback-context, command-handler, process-update, send-message, webhook-events), 37 trang mỗi ngôn ngữ. Nhưng khoảng cách thật lớn hơn: 15/37 cặp lệch số heading, nặng nhất `docs/en/n8n.md` (8 heading, 318 từ) thiếu hẳn 5 mục của bản vi (28 heading, 2728 từ) | Cần chọn: bỏ máy dịch để viết tay phần còn thiếu, hay thêm dependency |
 
 ---
 
@@ -40,8 +40,8 @@ Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — khô
 
 | # | Lỗ | Vì sao |
 |---|---|---|
-| C1 | Chưa test trên **Node 18** thật | `engines: >=18` nhưng CI chạy Node 20, máy phát triển Node 24 |
-| C2 | i18n chỉ kiểm "hai lần gọi khác nhau" | Không kiểm nội dung từng khoá; xoá nửa bảng dịch vẫn xanh |
+| ~~C1~~ | ~~Chưa test trên Node 18 thật~~ **Đã đóng:** CI chạy matrix `[18, 20]` và cả hai leg xanh, nên `engines: >=18` có bằng chứng |
+| ~~C2~~ | ~~i18n chỉ kiểm "hai lần gọi khác nhau"~~ **Một phần:** đã kiểm nội dung khoá `test.accountName` (nội suy `{value}` có mặt và placeholder bị thay), nhưng chưa kiểm từng khoá trong bảng |
 | C3 | `updatedAt` string vs number đang bị pin như hiện trạng | Pin sự mâu thuẫn, không pin hợp đồng |
 | C4 | ~~Payload của 10 endpoint chưa xác minh không được khoá~~ **Không còn cần:** cả 13 endpoint đã chứng minh không tồn tại (404), nên `MockRequest` chỉ dùng để kiểm phần boolean-return của code cũ |
 | C5 | Upload chỉ tồn tại ở `FetchRequest` | Transport tự viết (subclass `BaseRequest`) không có multipart — đúng thiết kế nhưng là giới hạn |
@@ -56,7 +56,7 @@ Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — khô
 |---|---|---|
 | D1 | Không có build ESM kép | Nhánh `import` trỏ vào CJS: chạy được nhưng bundler không tree-shake. Cần build 2 output + `exports` hai nhánh |
 | D2 | Không có sourcemap | `files` không kèm `src/`, nên map sẽ trỏ vào file không tồn tại |
-| D3 | Tarball 54.8 kB vì TSDoc nằm cả trong `.js` | Đã thử `removeComments: true`: xuống 39 kB nhưng mất docs trong `.d.ts` → mất IntelliSense, đúng thứ TSDoc sinh ra để giữ. Đã hoàn nguyên |
+| D3 | Tarball **61.5 kB** (unpacked 234.5 kB, 71 file, đo lại sau đợt sửa này; trước đó 58.2 kB) vì TSDoc nằm cả trong `.js` | Đã thử `removeComments: true`: giảm mạnh nhưng mất docs trong `.d.ts` → mất IntelliSense, nên giữ |
 | D4 | `prepare` trong manifest làm npm 11 in cảnh báo `install-scripts` | Cần `prepare` để `npm i github:...` không ra package rỗng. Nếu npm tương lai thực thi nó cho dependency registry thì cài sẽ hỏng, vì tarball không có `src/` |
 | D5 | `scripts/translate-docs-vi-to-en.mjs` là lệnh chết | Thiếu `translate-google` (xem A3) |
 | D6 | `.tmp/zalo-bot-docs-vi.md` không commit | Là tài liệu của Zalo, giữ ngoài git. Hệ quả: các báo cáo tham chiếu tới file không có trong repo |
@@ -91,3 +91,23 @@ Bốn reviewer riêng biệt, không chia sẻ kết luận với nhau, mỗi ng
 | `Message.bot` non-enumerable nên `{ ...message }` mất `bot` và `replyText()` ném lỗi | **Chấp nhận**: đây là giá của việc không để token rò vào log. Đã ghi trong CHANGELOG |
 | `allowed_updates` gửi dạng JSON array mà tài liệu Zalo không nhắc | **Chưa kiểm chứng**: chưa thấy tài liệu nào xác nhận; xem mục L7 |
 | Bốn mutation sống trong bộ test: nhánh `"direct"` của `Chat.isDirect`, nội suy `{value}` của `t()`, precedence `chat_type` > `type`, `sleepWithAbort` bỏ abort | **Sửa một phần**: thêm test cho `"direct"` và precedence. Hai cái còn lại vẫn hở |
+
+### Vòng 2 — sau khi 4 reviewer đọc PR
+
+Đã sửa hết các mục họ nêu, trừ những chỗ ghi rõ là chấp nhận:
+
+- Mention: chuẩn hoá khoảng trắng hai phía, biên Unicode (`@Botọ`, `@Bot-x`), không bóc mention của người khác khi đã biết tên, `mentionFilter("")` ném lỗi, cache giới hạn 50.
+- `sendPhotos`: trim caption, `PhotoBatchError` kèm `sent`, phần tử không phải string → `BadRequest` có số thứ tự.
+- `Chat`: `chat_type` rỗng không thắng `type`, cả hai được trim.
+- `WebhookPayload` trả lại `ok`/`result` required; thêm `WebhookEvent` cho body trần.
+- `allowed_updates`: xác minh bằng API thật (cả 5 dạng trả cùng 408) → trả về format chuỗi 0.2.3, ghi rõ là không lọc gì.
+- Docs: `on.md` signature `stripMention`, `set-webhook.md` tham số thứ hai là bắt buộc, README nói rõ `--env-file` cần Node 20.6+.
+- Báo cáo: `API_EVIDENCE.md` mới (mọi số 404/timeout kèm lệnh tái lập), ghi chú cột `file:dòng` lệch sau refactor và sửa 7 tham chiếu cụ thể, A3 (6 file chứ không phải 10, nêu khoảng cách `n8n.md`), D3 (61.5 kB).
+- Test: bỏ assertion tautology và assertion chết, thay 5 chỗ `sleep(20)` bằng `waitFor`, thêm test nội suy `t()` và `sleepWithAbort` bị abort (cả hai đã kiểm bằng mutation), thêm test hành vi cho timeout mặc định bằng HTTP server thật.
+
+Còn lại, không sửa vì đổi hành vi hoặc ngoài phạm vi:
+
+- `Message.bot` non-enumerable vẫn làm `{ ...message }` mất `bot`; đã ghi trong CHANGELOG và trong thông báo lỗi của `replyText()`.
+- `BotEvent`/`BotErrorContext` union mọc thêm thành viên: additive nhưng `switch` exhaustive của consumer phải xử lý.
+- 6 trang `docs/en` còn lẫn tiếng Việt, và `docs/en/n8n.md` thiếu 5 mục so với bản vi.
+- Payload của tin reply vào tin bot vẫn chưa thu được.

@@ -20,14 +20,27 @@ export interface WebhookEventResult {
 }
 
 /**
- * The webhook body Zalo posts is bare: `{ event_name, message }`. The envelope
- * fields are still accepted because some transports hand over `{ ok, result }`.
+ * The `{ ok, result }` envelope some transports hand over. `ok` and `result`
+ * stay required, as they were in 0.2.x, so code that reads them keeps
+ * compiling; the bare fields are here for the body Zalo actually posts, which
+ * is `WebhookEvent`.
  */
 export interface WebhookPayload {
+  ok: boolean;
+  result: WebhookEventResult;
+  /** Present when the same object is the bare body Zalo posts. */
   event_name?: string;
+  /** Present when the same object is the bare body Zalo posts. */
   message?: JsonObject;
-  ok?: boolean;
-  result?: WebhookEventResult;
+}
+
+/**
+ * The bare body Zalo posts to a webhook: `{ event_name, message }`, with no
+ * envelope. Use it to type a captured body; `processUpdate` accepts it.
+ */
+export interface WebhookEvent {
+  event_name: string;
+  message?: JsonObject;
 }
 
 /** One incoming update: the event name plus the message it carried, if any. */
@@ -161,11 +174,15 @@ function asJsonObject(value: unknown): JsonObject | undefined {
 }
 
 /**
- * Removes a leading `@name` mention. Every known name is matched exactly,
- * longest first, so a display name with a space works: Zalo writes the mention
- * as the name shown in the group, and `@Bot icheck /start` is a real payload.
- * Any other leading `@word` is removed too. Text without a leading mention is
- * returned trimmed and unchanged.
+ * Removes a leading `@name` mention. Every known name is matched, longest
+ * first, with any run of whitespace between its words, because Zalo writes the
+ * mention as the name shown in the group: `@Bot icheck /start` is a real
+ * payload, and a padded display name or a double space must still match.
+ *
+ * Once at least one name is known, a mention of somebody else is left alone, so
+ * `@alice /start` is not this bot's command. With no known name there is
+ * nothing to compare against, so the first leading `@word` is removed instead.
+ * Text without a leading mention comes back trimmed and unchanged.
  */
 export function stripMention(text: string, ...names: (string | undefined)[]): string {
   const trimmed = text.trim();
@@ -174,19 +191,39 @@ export function stripMention(text: string, ...names: (string | undefined)[]): st
   }
 
   const known = names
-    .filter((name): name is string => typeof name === "string" && name.length > 0)
-    .sort((left, right) => right.length - left.length);
+    .filter((name): name is string => typeof name === "string" && normalizeName(name).length > 0)
+    .sort((left, right) => normalizeName(right).length - normalizeName(left).length);
 
   for (const name of known) {
-    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const mentionRegex = new RegExp(`^@${escapedName}(?=\\s|$)`, "i");
+    const mentionRegex = new RegExp(`^@${nameToRegexSource(name)}(?=\\s|$)`, "iu");
     if (mentionRegex.test(trimmed)) {
       return trimmed.replace(mentionRegex, "").trim();
     }
   }
 
-  const genericMatch = trimmed.match(/^@[^\s/]+\s+/i);
+  if (known.length > 0) {
+    return trimmed;
+  }
+
+  const genericMatch = trimmed.match(/^@[^\s/]+\s+/iu);
   return genericMatch ? trimmed.slice(genericMatch[0].length) : trimmed;
+}
+
+/** A name as it is written, with its whitespace collapsed. */
+function normalizeName(name: string): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+/**
+ * Turns a bot name into a regular-expression source: each word escaped, words
+ * joined by `\s+` so a double space still matches. Exported because
+ * `mentionFilter` has to match the same name the command parser strips.
+ */
+export function nameToRegexSource(name: string): string {
+  return normalizeName(name)
+    .split(" ")
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("\\s+");
 }
 
 /**

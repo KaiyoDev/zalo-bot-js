@@ -30,7 +30,7 @@ app.addMessage(mentionFilter(), async (update) => {
 
 Gọi không tham số, filter tự lấy tên hiển thị và tên tài khoản của bot từ `getMe()`, nên không có tên nào phải giữ đồng bộ. Chỉ truyền tên (`mentionFilter("Bot icheck")`) khi `Message` của bạn không gắn với bot.
 
-So sánh tên không phân biệt hoa/thường, và `@MyBotExtra` không bị coi là mention của `MyBot`.
+So sánh tên không phân biệt hoa/thường, và `@MyBotExtra` không bị coi là mention của `MyBot`. Khi đã biết tên, mention của người khác không bị coi là của bot này: `@alice /start` không phải command. Tên rỗng sẽ ném lỗi, vì nếu không nó khớp mọi thứ.
 
 Hai chỗ dễ sai, đều thấy được từ payload thật:
 

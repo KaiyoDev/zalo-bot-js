@@ -4,6 +4,11 @@ Nguồn: `zalo-bot-docs-vi.md` (1914 dòng, tải 2026-12-13, docs 0.2.0-61) —
 Code: `src/**`, tham chiếu theo `file:dòng`.
 Cách làm: 5 agent độc lập đọc từng cụm endpoint rồi đối chiếu với code; tác giả tự kiểm lại các điểm nghiêm trọng nhất bằng cách đọc trực tiếp tài liệu.
 
+> **Về cột `file:dòng`:** các số dòng được ghi khi `Bot.ts` còn hơn 1000 dòng. Sau khi tách thành `src/api/*` và `src/runtime/*`, **tên file vẫn đúng nhưng số dòng đã lệch**, có chỗ vượt quá độ dài file. Muốn xác vị trí hiện tại thì grep theo tên function trong cột ghi chú, đừng tin số dòng. Phần trích **tài liệu Zalo** (cột nguồn) thì vẫn chính xác.
+>
+> **Về bằng chứng đo trên API thật:** bảng §9 và mọi con số endpoint 404 / timeout nằm ở [`API_EVIDENCE.md`](./API_EVIDENCE.md), kèm lệnh chạy lại. Test trong `test/bot-api.ts` chỉ chứng minh SDK gửi và map đúng, không chứng minh server trả gì.
+
+
 Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = vừa (sai hành vi trong điều kiện thật), **L** = nhẹ (thiếu validate/tiện ích).
 
 ---
@@ -12,9 +17,9 @@ Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = v�
 
 | # | Vấn đề | Tài liệu (dòng) | Code (file:dòng) | Cách sửa |
 |---|---|---|---|---|
-| S1 | **Sai host API.** Doc dùng `https://bot-api.zaloplatforms.com`, code dùng `bot-api.zapps.me`. `zapps.me` là host của trang docs, không phải API | 89, 108, 114, 174, 228, 298, 366, 458, 505, 552, 718, 797, 853, 923, 1008 | `src/constants.ts:1` → `src/core/Bot.ts:130-131` | Đổi `BASE_URL` thành `https://bot-api.zaloplatforms.com`. **Cần xác nhận bằng token thật** vì client Python của chủ API lại dùng `zapps.me` |
-| S2 | **`secret_token` là bắt buộc**, code để tuỳ chọn và bỏ hẳn key khi rỗng | 333 (`Bắt buộc: true`, 8–256 ký tự) | `src/core/options.ts:130`, `src/core/Bot.ts:351` (`secretToken \|\| undefined` → `compactPayload` xoá) | Bắt buộc tham số; validate 8–256; ném lỗi rõ ràng thay vì để server trả 400 |
-| S3 | **`sendChatAction` trả `false` khi thành công.** Doc: response chỉ `{ "ok": true }`, không có `result`; `post()` trả `json.result` = `undefined`; `Boolean(undefined)` = `false` | 1043-1046 | `src/core/Bot.ts:323-333`, `src/request/BaseRequest.ts:68` | Trả `true` khi `ok !== false` thay vì `Boolean(result)` |
+| S1 | **Sai host API.** Doc dùng `https://bot-api.zaloplatforms.com`, code dùng `bot-api.zapps.me`. `zapps.me` là host của trang docs, không phải API | 89, 108, 114, 174, 228, 298, 366, 458, 505, 552, 718, 797, 853, 923, 1008 | `src/constants.ts:1` → `src/core/Bot.ts:74` | Đổi `BASE_URL` thành `https://bot-api.zaloplatforms.com`. **Cần xác nhận bằng token thật** vì client Python của chủ API lại dùng `zapps.me` |
+| S2 | **`secret_token` là bắt buộc**, code để tuỳ chọn và bỏ hẳn key khi rỗng | 333 (`Bắt buộc: true`, 8–256 ký tự) | `src/core/options.ts:130`, `src/api/webhook.ts:24-30`, `src/core/helpers.ts:136-142` | Bắt buộc tham số; validate 8–256; ném lỗi rõ ràng thay vì để server trả 400 |
+| S3 | **`sendChatAction` trả `false` khi thành công.** Doc: response chỉ `{ "ok": true }`, không có `result`; `post()` trả `json.result` = `undefined`; `Boolean(undefined)` = `false` | 1043-1046 | `src/core/Bot.ts:205`, `src/api/messages.ts:147`, `src/request/BaseRequest.ts:68` | Trả `true` khi `ok !== false` thay vì `Boolean(result)` |
 | S4 | **403 và 404 bị map ngược nghĩa.** Doc: 403 = "Internal server error — thử lại sau"; 404 = "Not found — sai đường dẫn hoặc tên API". Code: 403 → `Forbidden` (không retry), 404 → `InvalidToken` | 1481, 1482 | `src/request/BaseRequest.ts:150-156` | 404 → `BadRequest`/`NetworkError`; 403 → lỗi tạm thời có thể retry. Lưu ý ai đang `catch (e instanceof InvalidToken)` cho 404 sẽ đổi hành vi |
 
 ---
@@ -23,12 +28,12 @@ Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = v�
 
 | # | Vấn đề | Tài liệu (dòng) | Code (file:dòng) | Cách sửa |
 |---|---|---|---|---|
-| M1 | **`getUpdates` không truyền `timeout` thì client abort sau 5 giây** trong khi server long-poll 30 giây mặc định → `TimedOut` giả mỗi lần gọi trực tiếp | 257 (mặc định 30s) | `src/core/Bot.ts:221` (`(params.timeout ?? 0) + 5`) | `(params.timeout ?? DEFAULT_POLL_TIMEOUT_SECONDS) + 5` |
+| M1 | **`getUpdates` không truyền `timeout` thì client abort sau 5 giây** trong khi server long-poll 30 giây mặc định → `TimedOut` giả mỗi lần gọi trực tiếp | 257 (mặc định 30s) | `src/api/bot.ts:49` (`(params.timeout ?? 0) + 5`) | `(params.timeout ?? DEFAULT_POLL_TIMEOUT_SECONDS) + 5` |
 | M2 | `sendChatAction` chỉ có `typing` trong hằng số, doc còn `upload_photo` | 1039 | `src/constants.ts:6-8` | Thêm `UPLOAD_PHOTO` |
 | M3 | **Gửi tham số không có trong tài liệu**: `drop_pending_updates` ở `setWebhook` và `deleteWebhook` (doc: 0 lần xuất hiện; `deleteWebhook` còn ghi "không yêu cầu tham số đi kèm") | 330-333, 482 | `src/core/Bot.ts:352`, `:361-363` | Bỏ khỏi payload |
-| M4 | **Gửi `reply_to_message_id` ở 5 endpoint** nhưng tài liệu: 0 lần xuất hiện | — | `src/core/Bot.ts:237, 269, 282, 294, 256` | Cần quyết: client Python có gửi trường này, docs thì không. Giữ nhưng ghi rõ "ngoài doc", hoặc bỏ |
+| M4 | **Gửi `reply_to_message_id` ở 5 endpoint** nhưng tài liệu: 0 lần xuất hiện | — | `src/api/messages.ts:41, 64, 79, 92, 108` | Cần quyết: client Python có gửi trường này, docs thì không. Giữ nhưng ghi rõ "ngoài doc", hoặc bỏ |
 | M5 | **Mất `requestOptions`** khi gọi `setWebhook(url, { secretToken }, options)` — nhánh object chỉ spread tham số 2 | — | `src/core/Bot.ts:341-344` | Gộp `{ ...secretTokenOrOptions, ...options }` |
-| M6 | **Lỗi không retry được bị retry.** 410/422/423/424/425/428/429/431/432/433 đều rơi vào `NetworkError`, mà `network_error` nằm trong `retryOn` mặc định → gửi lại ảnh sai, file quá lớn, hết quota | 1484-1494 | `src/request/BaseRequest.ts:166`, `:235` | Thêm nhánh cho các mã này, đánh dấu không retry; hoặc chỉ retry 5xx/timeout |
+| M6 | **Lỗi không retry được bị retry.** 410/422/423/424/425/428/429/431/432/433 đều rơi vào `NetworkError`, mà `network_error` nằm trong `retryOn` mặc định → gửi lại ảnh sai, file quá lớn, hết quota | 1484-1494 | `src/request/BaseRequest.ts:160`, `:235` | Thêm nhánh cho các mã này, đánh dấu không retry; hoặc chỉ retry 5xx/timeout |
 | M7 | **Message dựng từ fallback mất dữ liệu**: không set `caption`, `file_name`, `file_size`, `voice_url`; `messageType` cứng `"CHAT_MESSAGE"` dù doc có `CHAT_FILE`… | 986-996, 1155 | `src/core/Bot.ts:919-947` | Map đủ field từ `result`, lấy `message_type` từ payload |
 | M8 | **Không có event cho file/link/unsupported.** Doc có `message.file.received`, `message.link.received`, `message.unsupported.received` | 1097, 1173 | `src/core/options.ts:133-139` (`BotEvent`), `src/models/Update.ts:34-61` | Thêm `"file"`, `"link"`, `"unsupported"` và map theo `fileUrl`/`linkUrl` |
 | M9 | `message.unsupported.received` là sự kiện hợp lệ nhưng bị coi là lỗi parse (không có `message`) | 1097, 1173 | `src/core/Bot.ts:653-660` | Dispatch riêng, không báo `payload_parse` |
@@ -36,7 +41,7 @@ Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = v�
 | M11 | Webhook handler **không xác thực secret theo mặc định**; doc dặn xác thực trước khi xử lý | 1058, 1062 | `src/webhook/index.ts:120-126` | Bắt buộc `secretToken`, hoặc cảnh báo rõ khi tạo handler thiếu secret |
 | M12 | `caption: ""` vẫn được gửi, trong khi doc yêu cầu 1–2000 ký tự | 764, 971 | `src/core/Bot.ts:267`, `src/models/Message.ts:136-137` | `caption || undefined` (như `sendFile`) |
 | M13 | **Không hỗ trợ upload tệp.** Doc cho `photo`/`voice`/`file` là String **hoặc** File (multipart); SDK chỉ nhận URL | 763, 889-892, 967-973 | `src/request/FetchRequest.ts:42-49` (luôn JSON) | Thêm nhánh multipart, hoặc ghi rõ SDK chỉ hỗ trợ URL |
-| M14 | `sendFile`/`sendVoice` gửi `reply_to_message_id`, không có trong doc | 965-971, 886-890 | `src/core/Bot.ts:255, 293` | Như M4 |
+| M14 | `sendFile`/`sendVoice` gửi `reply_to_message_id`, không có trong doc | 965-971, 886-890 | `src/api/messages.ts:63, 106` | Như M4 |
 
 ---
 
@@ -50,7 +55,7 @@ Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = v�
 | L4 | Gửi đồng thời `parse_mode` + `text_styles`; doc nói `parse_mode` thắng và hai thứ không kết hợp được | 593 | `src/core/Bot.ts:238-239` | Nếu có `parse_mode` thì bỏ `text_styles` |
 | L5 | `SendPhotoOptions`/`SendStickerOptions` thừa `parse_mode`/`text_styles` nhưng không forward | 762-764, 827-828 | `src/core/options.ts:56-58` | Tách interface riêng |
 | L6 | `sendPhotos` tự chèn tiền tố `[i/n]` vào caption | not in doc | `src/core/Bot.ts:297-321` | Ghi rõ là tiện ích, hoặc bỏ tiền tố |
-| L7 | `offset`/`limit`/`allowed_updates` không có trong doc; `offset` lại dựa vào `update_id` cũng không có trong doc (0 lần xuất hiện) → logic khử trùng lặp không bao giờ chạy | 255-257 | `src/core/Bot.ts:213-221`, `:649-651`, `src/models/Update.ts:24` | **Đã xác minh bằng API thật: payload không có `update_id`.** Giữ `offset` (client Python cũng gửi) nhưng đã ghi rõ trong code và docs là không có gì để ack |
+| L7 | `offset`/`limit`/`allowed_updates` không có trong doc; `offset` lại dựa vào `update_id` cũng không có trong doc (0 lần xuất hiện) → logic khử trùng lặp không bao giờ chạy | 255-257 | `src/api/bot.ts`, `src/models/Update.ts` | **Đã xác minh bằng API thật:** payload không có `update_id`; và `allowed_updates` thì API nhận mọi dạng rồi bỏ qua (không value, array, array rỗng, chuỗi phân cách phẩy, và cả tên event rác đều trả cùng một `408` idle). Giữ format chuỗi của 0.2.3, ghi rõ trong `PollingOptions` là không lọc gì |
 | L8 | 13 endpoint code gọi mà doc không nhắc: `editMessageText`, `deleteMessage`, `pinMessage`, `unpinMessage`, `banChatMember`, `unbanChatMember`, `promoteChatAdmin`, `demoteChatAdmin`, `setChatKeyboard`, `deleteChatKeyboard`, `uploadFile`, `getFileInfo`, `getFileDownloadUrl` | not in doc | `src/core/Bot.ts` | **Đã xác minh: cả 13 endpoint trả `error_code: 404` = "sai đường dẫn hoặc tên API không hợp lệ" → không tồn tại.** Cả 13 method đã đánh dấu `@deprecated`, giữ lại để code cũ còn compile |
 | L9 | `deleteWebhook` trả `boolean`, mất `url`/`updated_at` mà sample response có | 456 (True) vs 487-493 (object) | `src/core/Bot.ts:364-365` | Doc tự mâu thuẫn; trả object vẫn truthy sẽ dung hoà cả hai |
 | L10 | Text lỗi trỏ `https://bot.zapps.vn/docs/create-bot/` | Doc dùng `bot.zapps.me` | `src/i18n/messages.ts:43, 66` | Đổi domain |

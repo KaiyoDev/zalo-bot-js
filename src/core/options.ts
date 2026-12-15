@@ -42,10 +42,16 @@ export interface GetUpdatesParams {
   limit?: number;
   /**
    * How long the API keeps the request open, in **seconds**. The API default is
-   * 30, and the transport waits 5 seconds longer than this before giving up.
+   * 30, and the transport waits 5 seconds longer than this before giving up —
+   * unless `requestOptions.timeoutPolicy.longPollMs` is set, which wins over
+   * both this value and the 5 seconds of slack.
    */
   timeout?: number;
-  /** Update kinds to receive. */
+  /**
+   * Update kinds to receive, sent as a comma-separated list. The live API
+   * accepts this parameter in any shape and ignores it, so it filters nothing:
+   * gate on the bot's own event listeners instead.
+   */
   allowedUpdates?: string[];
 }
 
@@ -71,7 +77,10 @@ export interface PollingOptions {
    * well. Defaults to 1000.
    */
   retryDelayMs?: number;
-  /** Update kinds to request, sent as `allowed_updates`. */
+  /**
+   * Update kinds to request, sent as `allowed_updates`. The live API accepts
+   * this parameter in any shape and ignores it, so it filters nothing.
+   */
   allowedUpdates?: string[];
   /**
    * Called for every update before it reaches the listeners. A throw is reported

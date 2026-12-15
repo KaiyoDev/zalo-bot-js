@@ -10,6 +10,7 @@ import type {
   SendVoiceOptions,
   UnpinMessageOptions,
 } from "../core/options";
+import { BadRequest, PhotoBatchError } from "../errors";
 import { t } from "../i18n/runtime";
 import { Chat } from "../models/Chat";
 import { Message } from "../models/Message";
@@ -115,6 +116,9 @@ export async function sendVoice(
  * endpoint, so a single call carrying several images is not possible. The
  * `[n/total]` label keeps the burst readable and can be turned off with
  * `showIndex: false`.
+ *
+ * A failure stops the batch and throws `PhotoBatchError`, whose `sent` list says
+ * which photos already went out, so a retry does not duplicate them.
  */
 export async function sendPhotos(
   sendPhoto: SendPhotoDelegate,
@@ -123,24 +127,45 @@ export async function sendPhotos(
   caption = "",
   options: SendPhotosOptions = {},
 ): Promise<Message[]> {
-  const sanitizedPhotos = photos.map((photo) => photo.trim()).filter(Boolean);
+  const sanitizedPhotos = photos.map((photo, index) => {
+    if (typeof photo !== "string") {
+      throw new BadRequest(
+        `sendPhotos() expects photo URLs as strings; item ${index + 1} is ${photo === null ? "null" : typeof photo}`,
+      );
+    }
+    return photo.trim();
+  }).filter(Boolean);
+
   if (sanitizedPhotos.length === 0) {
     return [];
   }
 
   const separator = options.separator ?? " ";
   const showIndex = options.showIndex ?? true;
+  const cleanCaption = caption.trim();
   const replies: Message[] = [];
+
   for (let index = 0; index < sanitizedPhotos.length; index += 1) {
     const photo = sanitizedPhotos[index];
     const label = showIndex ? `[${index + 1}/${sanitizedPhotos.length}]` : "";
-    const indexedCaption = !label ? caption : caption ? `${label}${separator}${caption}` : label;
-    const message = await sendPhoto(chatId, indexedCaption, photo, {
-      reply_to_message_id: options.reply_to_message_id,
-      requestOptions: options.requestOptions,
-    });
-    replies.push(message);
+    const indexedCaption = !label ? cleanCaption : cleanCaption ? `${label}${separator}${cleanCaption}` : label;
+
+    try {
+      const message = await sendPhoto(chatId, indexedCaption, photo, {
+        reply_to_message_id: options.reply_to_message_id,
+        requestOptions: options.requestOptions,
+      });
+      replies.push(message);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new PhotoBatchError(
+        `sendPhotos() stopped at photo ${index + 1}/${sanitizedPhotos.length}: ${reason}. ${replies.length} photo(s) had already been sent.`,
+        replies,
+        error,
+      );
+    }
   }
+
   return replies;
 }
 

@@ -77,13 +77,13 @@ Use `mentionFilter()` to only act when the bot is mentioned:
 ```ts
 import { mentionFilter, stripMention } from "zalo-bot-js";
 
-app.addMessage(mentionFilter("MyBot"), async (update) => {
+app.addMessage(mentionFilter(), async (update) => {
   const text = update.message?.text ?? "";
   await update.message?.replyText(`You mentioned the bot: ${stripMention(text, "MyBot")}`);
 });
 ```
 
-`stripMention(text, accountName?)` removes the leading `@Name` so you get exactly what the user typed. Both match the account name case-insensitively.
+`stripMention(text, ...names)` removes the leading `@Name` so you get exactly what the user typed. Pass the bot account name and/or the display name; both match case-insensitively, a display name may contain a space, and a mention of somebody else is left alone once a name is known.
 
 A 1-on-1 chat receives **every** message, so keyword triggers work there with `onText(/^bot\b/i)`.
 

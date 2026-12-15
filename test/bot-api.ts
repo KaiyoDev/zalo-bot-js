@@ -22,6 +22,7 @@ import {
   Message,
   MessageHandler,
   NetworkError,
+  PhotoBatchError,
   TimedOut,
   Update,
   WEBHOOK_SECRET_HEADER,
@@ -35,8 +36,10 @@ import {
   verifyWebhookSecret,
   type EventMetadata,
 } from "../src";
-import type { JsonObject, RequestOptions } from "../src/types";
+import type { FileInput, JsonObject, RequestOptions } from "../src/types";
+import { sendPhotos as sendPhotosHelper } from "../src/api/messages";
 import { parseCommand } from "../src/models/Update";
+import { sleepWithAbort } from "../src/core/helpers";
 import { BaseRequest, type RequestPayload } from "../src/request/BaseRequest";
 import { RetryAfter, ZaloError } from "../src/errors";
 
@@ -579,6 +582,55 @@ async function main() {
     throw new Error(`Expected showIndex: false to send the caption untouched, got ${JSON.stringify(plainCaption)}`);
   }
 
+  const paddedPhotos = await bot.sendPhotos("chat-1", ["https://example.com/photo-4.jpg"], "  padded  ");
+  if (paddedPhotos.length !== 1) {
+    throw new Error("Expected one photo for the padded caption");
+  }
+  const paddedCaption: unknown = request.lastPayload.sendPhoto?.caption;
+  if (paddedCaption !== "[1/1] padded") {
+    throw new Error(`Expected the caption to be trimmed, got ${JSON.stringify(paddedCaption)}`);
+  }
+
+  // A failure part way through must say what already went out.
+  let batchCalls = 0;
+  const flakyPhoto = async (chatId: string, caption: string, photo: string | FileInput) => {
+    batchCalls += 1;
+    if (batchCalls === 2) {
+      throw new Error("mock transport failure");
+    }
+    return Message.fromApi({
+      message_id: `m-batch-${batchCalls}`,
+      date: Date.now(),
+      chat: { id: chatId, chat_type: "PRIVATE" },
+      caption,
+      photo_url: typeof photo === "string" ? photo : photo.filename,
+    })!;
+  };
+
+  const batchError = await sendPhotosHelper(
+    flakyPhoto,
+    "chat-1",
+    ["https://a/1.jpg", "https://a/2.jpg"],
+    "cap",
+  ).catch((error: unknown) => error);
+  if (!(batchError instanceof PhotoBatchError)) {
+    throw new Error(`Expected a PhotoBatchError, got ${String(batchError)}`);
+  }
+  if (batchError.sent.length !== 1) {
+    throw new Error(`Expected PhotoBatchError.sent to hold 1 message, got ${batchError.sent.length}`);
+  }
+  if (!batchError.message.includes("2/2")) {
+    throw new Error(`Expected the error to name the failed photo, got ${batchError.message}`);
+  }
+
+  // A non-string entry is a caller mistake, reported as ours rather than as a raw TypeError.
+  const badEntryError = await sendPhotosHelper(flakyPhoto, "chat-1", [
+    null as unknown as string,
+  ]).catch((error: unknown) => error);
+  if (!(badEntryError instanceof BadRequest) || !badEntryError.message.includes("item 1")) {
+    throw new Error(`Expected a BadRequest naming the bad item, got ${String(badEntryError)}`);
+  }
+
   const edited = await bot.editMessageText("chat-1", "m-2", "edited");
   if (edited.text !== "edited") {
     throw new Error("editMessageText did not return edited payload");
@@ -719,7 +771,7 @@ async function main() {
     throw new Error("Polling state should leave idle right after startPolling");
   }
 
-  await sleep(20);
+  await waitFor(() => pollingBot.getPollingState() === "running", "polling to reach the running state");
   pollingBot.stopPolling();
   await pollingTask;
 
@@ -759,7 +811,10 @@ async function main() {
     timeoutSeconds: 1,
     retryDelayMs: 1,
   });
-  await sleep(20);
+  await waitFor(
+    () => pollingErrorKinds.some((kind) => kind.startsWith("listener_user_code:")),
+    "the polling listener error to be reported",
+  );
   pollingBot.stopPolling();
   await pollingTaskWithError;
 
@@ -789,7 +844,10 @@ async function main() {
   });
 
   const offsetTask = offsetBot.startPolling({ timeoutSeconds: 1, retryDelayMs: 1 });
-  await sleep(20);
+  await waitFor(
+    () => offsetRequest.requests.filter((entry) => entry.endpoint === "getUpdates").length >= 2,
+    "the loop to poll again after an unparseable update",
+  );
   offsetBot.stopPolling();
   await offsetTask;
 
@@ -859,7 +917,10 @@ async function main() {
   busyRequest.enqueue("getMe", getMeResult);
   busyRequest.enqueue("getUpdates", []);
   const restartTask = busyBot.startPolling({ timeoutSeconds: 1, retryDelayMs: 1 });
-  await sleep(20);
+  await waitFor(
+    () => busyBot.getPollingState() === "running",
+    "the restarted polling run to reach the running state",
+  );
   busyBot.stopPolling();
   await Promise.all([busyTask, restartTask]);
 
@@ -1028,14 +1089,32 @@ async function main() {
   const exposedFetch = new ExposedFetchRequest();
 
   // A media send can take ~10s server side, so the default budget must cover it.
+  // Proved against a server that answers after 5.5s: the old 5s default aborted.
   const defaultTransport = new FetchRequest();
   if (defaultTransport.readTimeout !== DEFAULT_READ_TIMEOUT_MS) {
     throw new Error(
       `Expected the transport default to be ${DEFAULT_READ_TIMEOUT_MS}ms but got ${String(defaultTransport.readTimeout)}`,
     );
   }
-  if (DEFAULT_READ_TIMEOUT_MS < 10_000) {
-    throw new Error("The default read timeout must exceed the ~10s a fresh media send takes");
+
+  const slowMediaServer = await startSlowServer(5500);
+  const slowMediaStartedAt = Date.now();
+  await new ExposedFetchRequest().run(slowMediaServer.url);
+  const slowMediaElapsed = Date.now() - slowMediaStartedAt;
+  if (slowMediaElapsed < 5000) {
+    throw new Error(`Expected the slow server to outlast 5s, it answered in ${slowMediaElapsed}ms`);
+  }
+
+  // An explicit budget still wins over the default.
+  let shortBudgetError: unknown;
+  try {
+    await new ExposedFetchRequest().run(slowMediaServer.url, { readTimeout: 1 });
+  } catch (error) {
+    shortBudgetError = error;
+  }
+  await slowMediaServer.close();
+  if (!(shortBudgetError instanceof TimedOut)) {
+    throw new Error(`Expected a 1s budget to abort the slow server, got ${String(shortBudgetError)}`);
   }
 
   let zeroTimeoutError: unknown;
@@ -1145,6 +1224,7 @@ async function main() {
 
   const allowedCapture = new QueueRequest();
   allowedCapture.enqueue("getUpdates", []);
+  allowedCapture.enqueue("getUpdates", []);
   const allowedBot = new Bot("test-token", {
     request: allowedCapture,
     pollingRequest: allowedCapture,
@@ -1152,8 +1232,15 @@ async function main() {
   });
   await allowedBot.getUpdates({ allowedUpdates: ["message", "text"] });
   const allowedSent = allowedCapture.requests[0]?.data?.allowed_updates;
-  if (!Array.isArray(allowedSent) || allowedSent.join("|") !== "message|text") {
-    throw new Error(`Expected allowed_updates to be sent as an array, got ${JSON.stringify(allowedSent)}`);
+  // The live API accepts this parameter in any shape and ignores it, so the
+  // 0.2.x comma-separated wire format stays; an empty list is not sent at all.
+  if (allowedSent !== "message,text") {
+    throw new Error(`Expected allowed_updates to stay a comma-separated string, got ${JSON.stringify(allowedSent)}`);
+  }
+  await allowedBot.getUpdates({ allowedUpdates: [] });
+  const emptyAllowedSent = allowedCapture.requests[1]?.data?.allowed_updates;
+  if (emptyAllowedSent !== undefined) {
+    throw new Error(`Expected an empty allowedUpdates to be omitted, got ${JSON.stringify(emptyAllowedSent)}`);
   }
 
   const timeoutPollRequest = new ScriptedRequest([
@@ -1350,7 +1437,7 @@ async function main() {
       chainCallerHits.push(`caller:${update.message?.messageId}`);
     },
   });
-  await sleep(20);
+  await waitFor(() => chainCallerHits.length > 0, "the caller onUpdate to run in application polling");
   chainApp.stop();
   await chainTask;
   if (chainCallerHits.join(",") !== "caller:m-1") {
@@ -1432,8 +1519,28 @@ async function main() {
   if (t("error.invalidTokenInput") === t("error.invalidTokenInput", undefined, "en")) {
     throw new Error("Expected t() to honour the language argument");
   }
-  if (typeof getLanguage() !== "string") {
-    throw new Error("Expected getLanguage() to return the active language");
+  // `getLanguage()` must be the language `t()` defaults to, not just any string.
+  if (t("error.invalidTokenInput", undefined, getLanguage()) !== t("error.invalidTokenInput")) {
+    throw new Error("Expected getLanguage() to report the language t() defaults to");
+  }
+  // Interpolation is the other half of t(): a dropped {value} would slip through.
+  if (!t("test.accountName", { value: "42" }).includes("42")) {
+    throw new Error("Expected t() to interpolate {value} into the message");
+  }
+  if (t("test.accountName", { value: "42" }).includes("{value}")) {
+    throw new Error("Expected t() to replace the placeholder, not leave it in the output");
+  }
+
+  // A retry delay must give up as soon as the run is aborted, or stopPolling()
+  // would wait out the full delay.
+  const abortSleepController = new AbortController();
+  const abortSleepStartedAt = Date.now();
+  const abortSleep = sleepWithAbort(5000, abortSleepController.signal);
+  setTimeout(() => abortSleepController.abort(), 20);
+  await abortSleep;
+  const abortSleepElapsed = Date.now() - abortSleepStartedAt;
+  if (abortSleepElapsed > 1000) {
+    throw new Error(`Expected an aborted sleep to return early, it took ${abortSleepElapsed}ms`);
   }
 
   // The verifiers found these three filters were never exercised, so a
@@ -2195,7 +2302,8 @@ async function main() {
     ["@MyBot /start", "/start", "MyBot"],
     ["@MyBot hello there", "hello there", "MyBot"],
     ["  @MyBot   spaced  ", "spaced", "MyBot"],
-    ["@Other /start", "/start", "MyBot"],
+    // A known name means a mention of somebody else is not ours to strip.
+    ["@Other /start", "@Other /start", "MyBot"],
     ["@MyBot /start", "/start", undefined],
     ["/start", "/start", "MyBot"],
     ["hello @bot", "hello @bot", "MyBot"],
@@ -2214,6 +2322,13 @@ async function main() {
     ["@Bot icheck hello there", "hello there"],
     ["@Bot icheck", ""],
     ["@bot ICHEck /help me", "/help me"],
+    // Whitespace is normalized on both sides: a double space in the text and a
+    // padded cached name must still match.
+    ["@Bot  icheck /start", "/start"],
+    ["@Bot\tIcheck /start", "/start"],
+    // Somebody else's mention is not this bot's command.
+    ["@alice /start", "@alice /start"],
+    ["@Botanist /start", "@Botanist /start"],
   ];
   for (const [input, expected] of spacedMentionCases) {
     const actual = stripMention(input, "bot.PjlUweww", "Bot icheck");
@@ -2267,6 +2382,10 @@ async function main() {
   if (!bothTypes.isGroup || bothTypes.isDirect || bothTypes.type !== "GROUP") {
     throw new Error("Expected chat_type to win over type when a payload carries both");
   }
+  // An empty chat_type must not shadow a usable type.
+  if (!Chat.fromApi({ id: "c-4", chat_type: "", type: "GROUP" })!.isGroup) {
+    throw new Error("Expected an empty chat_type to fall back to type");
+  }
 
   const mentionMessageOf = (text: string) =>
     new Update(
@@ -2296,6 +2415,11 @@ async function main() {
     throw new Error("Expected mentionFilter to compose with other filters");
   }
 
+  // A cached name with padding must match too.
+  if (stripMention("@Bot icheck /start", undefined, "  Bot   icheck  ") !== "/start") {
+    throw new Error("Expected a padded display name to match the mention");
+  }
+
   // A group photo carries the mention in caption, not text.
   const captionMention = new Update(
     undefined,
@@ -2314,6 +2438,29 @@ async function main() {
   }
   if (filters.TEXT(captionMention)) {
     throw new Error("Expected filters.TEXT to stay false for a photo, so handlers keep distinct events");
+  }
+
+  // \w is ASCII-only, so a Unicode letter or a dash after the name used to pass
+  // as a mention of this bot.
+  if (mentionFilter("Bot")(mentionMessageOf("@Botọ hi"))) {
+    throw new Error("Expected a Unicode letter after the name not to count as a word boundary");
+  }
+  if (mentionFilter("Bot")(mentionMessageOf("@Bot-x hi"))) {
+    throw new Error("Expected a dash after the name not to count as a word boundary");
+  }
+  if (!mentionFilter("Bot")(mentionMessageOf("@Bot hi"))) {
+    throw new Error("Expected a plain mention to still match");
+  }
+
+  // An empty name is a bug in the caller, not a request to guess.
+  let emptyNameThrew = false;
+  try {
+    mentionFilter("");
+  } catch (error) {
+    emptyNameThrew = error instanceof Error && error.message.includes("empty name");
+  }
+  if (!emptyNameThrew) {
+    throw new Error("Expected mentionFilter(\"\") to throw instead of silently matching anything");
   }
 
   // mentionFilter() with no name takes the names from the bot the message was parsed with.
@@ -2358,10 +2505,12 @@ async function main() {
   }
 }
 
+// Guards against a hung promise, not a performance budget: the suite spends
+// ~5.5s on the slow-media timeout test on purpose.
 const watchdog = setTimeout(() => {
-  console.error("bot-api test did not finish within 30s: a pending promise never resolved");
+  console.error("bot-api test did not finish within 60s: a pending promise never resolved");
   process.exit(1);
-}, 30_000);
+}, 60_000);
 
 void main()
   .then(() => {
@@ -2376,4 +2525,19 @@ void main()
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Waits for a condition instead of sleeping a fixed time, so a slow machine does
+ * not turn a passing test into a flaky one.
+ */
+async function waitFor(condition: () => boolean, label: string, timeoutMs = 2000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (condition()) {
+      return;
+    }
+    await sleep(5);
+  }
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label}`);
 }

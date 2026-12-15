@@ -45,7 +45,7 @@ The SDK reads three variables from `process.env`:
 | `ZALO_BOT_ADMIN_ID` | Admin account ID for `bot.isAdmin()` checks | No |
 
 ```bash
-# Run tests with Node 20+ native .env loading
+# Node 20.6+ loads .env itself; on Node 18 export the variables instead
 node --env-file=.env ./dist-test/test/check-token.js
 ```
 

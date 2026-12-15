@@ -8,7 +8,7 @@ Nếu bạn đang chuyển bot sang mô hình production hoặc muốn nhận up
 
 ```ts
 setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<WebhookResult | undefined>
-setWebhook(url: string, options?: SetWebhookOptions): Promise<WebhookResult | undefined>
+setWebhook(url: string, options: SetWebhookOptions): Promise<WebhookResult | undefined>
 ```
 
 Hai dạng gọi tương đương nhau, chọn dạng nào đọc dễ hơn:

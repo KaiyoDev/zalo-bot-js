@@ -1,3 +1,4 @@
+import { nameToRegexSource } from "../models/Update";
 import type { Message } from "../models/Message";
 import type { Update } from "../models/Update";
 
@@ -44,7 +45,13 @@ export const filters = {
  * ```
  */
 export function mentionFilter(botName?: string): Filter {
-  const fixed = botName ? [mentionPatternFor(botName)] : undefined;
+  if (botName !== undefined && botName.trim().length === 0) {
+    throw new Error(
+      "mentionFilter() was given an empty name. Call it with no argument to use the bot's own names, or pass the name shown in the group.",
+    );
+  }
+
+  const fixed = botName === undefined ? undefined : [mentionPatternFor(botName)];
 
   return createFilter((update) => {
     const message = update.message;
@@ -59,10 +66,12 @@ export function mentionFilter(botName?: string): Filter {
   });
 }
 
+/** Bounded so dynamic names cannot grow it without limit. */
 const patternCache = new Map<string, RegExp>();
+const PATTERN_CACHE_LIMIT = 50;
 
 /** Any `@name` mention, used when the bot's own names are not known yet. */
-const GENERIC_MENTION = /(^|\s)@\S+/;
+const GENERIC_MENTION = /(^|\s)@\S+/u;
 
 function mentionPatternFor(name: string): RegExp {
   const cached = patternCache.get(name);
@@ -70,8 +79,16 @@ function mentionPatternFor(name: string): RegExp {
     return cached;
   }
 
-  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`@${escapedName}(?![\\w.])`, "i");
+  // \p{L}/\p{N} instead of \w: the latter is ASCII-only, so a name ending in a
+  // Vietnamese letter used to match `@Botọ` and names with `-` slipped through.
+  const pattern = new RegExp(`@${nameToRegexSource(name)}(?![\\p{L}\\p{N}_.-])`, "iu");
+
+  if (patternCache.size >= PATTERN_CACHE_LIMIT) {
+    const oldest = patternCache.keys().next();
+    if (!oldest.done) {
+      patternCache.delete(oldest.value);
+    }
+  }
   patternCache.set(name, pattern);
   return pattern;
 }
@@ -79,7 +96,7 @@ function mentionPatternFor(name: string): RegExp {
 function botMentionPatterns(message: Message): RegExp[] {
   const cachedUser = message.bot?.cachedUser;
   const names = [cachedUser?.displayName, cachedUser?.accountName].filter(
-    (name): name is string => typeof name === "string" && name.length > 0,
+    (name): name is string => typeof name === "string" && name.trim().length > 0,
   );
 
   if (names.length === 0) {

@@ -1,3 +1,5 @@
+import type { Message } from "../models/Message";
+
 /**
  * Base class for everything this SDK throws. A leading `Error: `, `[Error]: ` or
  * `Bad Request: ` prefix is stripped from the message, and `name` is set to the
@@ -73,6 +75,21 @@ export class RetryAfter extends ZaloError {
 
 /** An HTTP 409 answer: the request collided with the current state. */
 export class Conflict extends ZaloError {}
+
+/**
+ * `sendPhotos()` stopped part way through a batch. `sent` holds the photos that
+ * did go out before the failure, so a retry can continue after them instead of
+ * sending them again.
+ */
+export class PhotoBatchError extends ZaloError {
+  constructor(
+    message: string,
+    public readonly sent: readonly Message[],
+    public readonly cause?: unknown,
+  ) {
+    super(message);
+  }
+}
 
 /** A rejection carried in the response body, for `error_code` values with no dedicated class. */
 export class ApiError extends ZaloError {

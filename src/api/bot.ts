@@ -40,7 +40,13 @@ export async function getUpdates(
       timeout: params.timeout,
       offset: params.offset,
       limit: params.limit,
-      allowed_updates: params.allowedUpdates,
+      // The live API accepts this in any shape and ignores it: an array, a
+      // comma-separated string and even a bogus event name all answer the same
+      // 408 idle. The 0.2.x wire format is therefore kept as it was.
+      allowed_updates:
+        params.allowedUpdates && params.allowedUpdates.length > 0
+          ? params.allowedUpdates.join(",")
+          : undefined,
     },
     {
       ...options,

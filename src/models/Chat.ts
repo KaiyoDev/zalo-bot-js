@@ -37,12 +37,11 @@ export class Chat {
       return undefined;
     }
 
-    const type =
-      typeof data.chat_type === "string"
-        ? data.chat_type
-        : typeof data.type === "string"
-          ? data.type
-          : undefined;
+    // An empty chat_type must not shadow a usable type, so both are required to
+    // be non-empty strings before one wins over the other.
+    const chatType = typeof data.chat_type === "string" ? data.chat_type.trim() : "";
+    const plainType = typeof data.type === "string" ? data.type.trim() : "";
+    const type = chatType.length > 0 ? chatType : plainType.length > 0 ? plainType : undefined;
 
     return new Chat(id, type, data);
   }

@@ -179,7 +179,9 @@ export class Message {
 
   private requireBot(): Bot {
     if (!this.bot) {
-      throw new Error("Message is not bound to a bot instance.");
+      throw new Error(
+        "Message is not bound to a bot instance. `bot` is non-enumerable so a copy made with spread or Object.assign drops it; keep the original message, or call the method on the bot instead.",
+      );
     }
 
     return this.bot;

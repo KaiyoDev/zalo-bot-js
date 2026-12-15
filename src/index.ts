@@ -13,6 +13,7 @@ export {
   Forbidden,
   InvalidToken,
   NetworkError,
+  PhotoBatchError,
   RetryAfter,
   TimedOut,
   ZaloError,
@@ -105,4 +106,4 @@ export type {
 } from "./types";
 export type { WebhookVerificationResult, WebhookResult } from "./models/WebhookInfo";
 export type { TestWebhookResult } from "./models/WebhookInfo";
-export type { ParsedCommand, WebhookEventResult, WebhookPayload } from "./models/Update";
+export type { ParsedCommand, WebhookEvent, WebhookEventResult, WebhookPayload } from "./models/Update";

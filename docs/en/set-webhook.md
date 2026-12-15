@@ -8,7 +8,7 @@ If you are moving the bot to a production-style deployment or want push-based up
 
 ```ts
 setWebhook(url: string, secretToken: string, options?: WebhookOptions): Promise<WebhookResult | undefined>
-setWebhook(url: string, options?: SetWebhookOptions): Promise<WebhookResult | undefined>
+setWebhook(url: string, options: SetWebhookOptions): Promise<WebhookResult | undefined>
 ```
 
 Both forms are equivalent; pick whichever reads better:

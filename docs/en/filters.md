@@ -30,7 +30,7 @@ app.addMessage(mentionFilter(), async (update) => {
 
 Called with no argument, the filter takes the bot's display name and account name from `getMe()`, so there is no name to keep in sync. Pass a name (`mentionFilter("Bot icheck")`) only when your `Message` is not bound to a bot.
 
-The name is matched case-insensitively, and `@MyBotExtra` does not count as a mention of `MyBot`.
+The name is matched case-insensitively, and `@MyBotExtra` does not count as a mention of `MyBot`. Once a name is known, a mention of somebody else is not treated as this bot's: `@alice /start` is not a command. An empty name throws, because it would otherwise match anything.
 
 Two things that trip people up, both visible in real payloads:
 

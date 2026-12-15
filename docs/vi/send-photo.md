@@ -84,6 +84,7 @@ bot.on("text", async (message) => {
 ## Lưu ý thực tế
 
 - một lần gọi gửi được **một** ảnh; đây là quy định của endpoint, không phải giới hạn của SDK
+- nếu một ảnh trong lô `sendPhotos()` lỗi, lệnh gọi ném `PhotoBatchError`, với `sent` là danh sách ảnh đã gửi xong, để retry không gửi trùng
 - `sendPhotos(chatId, urls[], caption?, { showIndex })` lặp qua `sendPhoto` và trả về danh sách tin đã gửi. Mỗi ảnh là một tin riêng, caption có nhãn `[n/total]`; đặt `showIndex: false` để bỏ nhãn
 - gửi nhiều ảnh trong **một** tin là không làm được: thử với API thật, `photo` dạng mảng trả `400` "Parameters are in an invalid format", còn field `photos` trả `400` "Either photo (a URL) or a photo file part is required"
 - URL mà Zalo chưa từng lấy về làm lệnh gọi mất khoảng 10 giây, vì Zalo tải ảnh ở phía server. Timeout mặc định của transport là 15 giây; tăng `readTimeout` nếu tệp lớn

@@ -110,7 +110,7 @@ app.addMessage(mentionFilter("MyBot"), async (update) => {
 });
 ```
 
-Còn `stripMention(text, accountName?)` tách phần `@Tên` ra khỏi nội dung để bạn lấy đúng câu người dùng gõ. Cả hai nhận tên tài khoản không phân biệt hoa/thường.
+Còn `stripMention(text, ...names)` tách phần `@Tên` ra khỏi nội dung để bạn lấy đúng câu người dùng gõ. Truyền tên tài khoản và/hoặc tên hiển thị; cả hai so không phân biệt hoa/thường, tên hiển thị có thể chứa dấu cách, và khi đã biết tên thì mention của người khác được giữ nguyên.
 
 Chat 1-1 nhận **mọi** tin, nên ở đó có thể trigger theo từ khoá bằng `onText(/^bot\b/i)`.
 

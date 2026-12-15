@@ -311,7 +311,7 @@ npm test             # full test suite
 npm run test:bot-api # integration test với API thực
 ```
 
-Script test cần token thật:
+Script test cần token thật (Node 20.6+ mới có `--env-file`; trên Node 18 hãy export biến môi trường thay vì dùng cờ này):
 
 ```bash
 node --env-file=.env ./dist-test/test/check-token.js
