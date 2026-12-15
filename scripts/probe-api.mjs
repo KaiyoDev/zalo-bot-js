@@ -18,11 +18,40 @@
 //   401 -> the token is bad, so the probe proves nothing
 // Nothing is created, modified or banned: every id is "0".
 
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+// Reads KEY=value lines from .env so the token never has to be pasted into a
+// shell command or a chat window. Existing environment variables win.
+function loadDotEnv() {
+  const explicit = process.argv.find((arg) => arg.startsWith("--env="));
+  const path = resolve(explicit ? explicit.slice("--env=".length) : ".env");
+  if (!existsSync(path)) {
+    return path;
+  }
+
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+    if (!match) {
+      continue;
+    }
+    const [, key, raw] = match;
+    if (process.env[key] !== undefined) {
+      continue;
+    }
+    process.env[key] = raw.trim().replace(/^['"]|['"]$/g, "");
+  }
+
+  return path;
+}
+
+const envPath = loadDotEnv();
+
 const BASE_URL = process.env.ZALO_BOT_API_URL ?? "https://bot-api.zapps.me";
 const token = process.env.ZALO_BOT_TOKEN?.trim();
 
 if (!token) {
-  console.error("Missing ZALO_BOT_TOKEN.");
+  console.error(`Missing ZALO_BOT_TOKEN. Looked for ${envPath}.`);
   process.exit(1);
 }
 
