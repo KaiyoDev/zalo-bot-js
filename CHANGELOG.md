@@ -20,7 +20,7 @@ can observe. The project follows [Semantic Versioning](https://semver.org/).
 - `ChatAction.UPLOAD_PHOTO`, and `SetWebhookOptions` is exported so the options form of `setWebhook` is discoverable.
 - `onceText()` and `offCommand()`, so a text listener can fire once and a command listener can be removed by name and callback.
 - `Chat.isGroup` and `Chat.isDirect`. Zalo sends `chat_type` as `GROUP` or `PRIVATE`, so the getters compare without case instead of making you test the raw string. `Chat.type` still holds the value as sent.
-- `mentionFilter()` also inspects `caption`, because a photo or file in a group carries the mention there rather than in `text`.
+- `mentionFilter()` also inspects `caption`, because a photo or file in a group carries the mention there rather than in `text`, and it can be called with **no name**: the bot's display name and account name are read from `getMe()`, so nothing has to be kept in sync.
 - `scripts/probe-api.mjs listen [seconds] [--echo]` long-polls with a terminal offset, prints every update as raw JSON, and can answer each text message so a group test is visible.
 - `adminId` in the bot config, so two bots in one process can have different admins. `ZALO_BOT_ADMIN_ID` remains the fallback and is read once at construction.
 - `ApplicationBuilder.addHandler()`, `addCommand()` and `addMessage()`, so routing can be declared before `build()`, plus `Application.initialize()` and `Application.shutdown()` so a webhook host does not have to reach into `app.bot`.

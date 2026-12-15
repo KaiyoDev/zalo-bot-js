@@ -2218,6 +2218,45 @@ async function main() {
   if (filters.TEXT(captionMention)) {
     throw new Error("Expected filters.TEXT to stay false for a photo, so handlers keep distinct events");
   }
+
+  // mentionFilter() with no name takes the names from the bot the message was parsed with.
+  const mentionBot = new Bot({
+    token: "test-token",
+    request: new MockRequest({
+      getMe: { id: "bot-2", display_name: "Bot icheck", account_name: "bot.PjlUweww" },
+    }),
+    logger: quietLogger,
+  });
+  await mentionBot.initialize();
+
+  const groupTextOf = (text: string) =>
+    new Update(
+      undefined,
+      Message.fromApi(
+        {
+          message_id: `m-${text.length}`,
+          date: Date.now(),
+          chat: { id: "chat-group", chat_type: "GROUP" },
+          text,
+          from: { id: "u1" },
+        },
+        mentionBot,
+      ),
+    );
+
+  const autoMention = mentionFilter();
+  if (!autoMention(groupTextOf("@Bot icheck /start"))) {
+    throw new Error("Expected mentionFilter() to match the display name from getMe");
+  }
+  if (!autoMention(groupTextOf("@bot.PjlUweww /start"))) {
+    throw new Error("Expected mentionFilter() to match the account name from getMe");
+  }
+  if (autoMention(groupTextOf("no mention here"))) {
+    throw new Error("Expected mentionFilter() not to match a message without a mention");
+  }
+  if (autoMention(mentionMessageOf("@Bot icheck hi"))) {
+    throw new Error("Expected mentionFilter() to match nothing for a message with no bot bound");
+  }
 }
 
 const watchdog = setTimeout(() => {

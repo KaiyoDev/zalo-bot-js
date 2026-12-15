@@ -22,20 +22,24 @@ Các filter trong SDK là các hàm có thể kết hợp với nhau bằng `and
 ```ts
 import { mentionFilter, stripMention } from "zalo-bot-js";
 
-app.addMessage(mentionFilter("MyBot"), async (update) => {
-  const body = stripMention(update.message?.text ?? "", "MyBot");
+app.addMessage(mentionFilter(), async (update) => {
+  const body = stripMention(update.message?.text ?? "");
   await update.message?.replyText(`Nhận: ${body}`);
 });
 ```
+
+Gọi không tham số, filter tự lấy tên hiển thị và tên tài khoản của bot từ `getMe()`, nên không có tên nào phải giữ đồng bộ. Chỉ truyền tên (`mentionFilter("Bot icheck")`) khi `Message` của bạn không gắn với bot.
 
 So sánh tên không phân biệt hoa/thường, và `@MyBotExtra` không bị coi là mention của `MyBot`.
 
 Hai chỗ dễ sai, đều thấy được từ payload thật:
 
-- Truyền **tên hiển thị** mà nhóm nhìn thấy, ví dụ `Bot icheck`. Đó là thứ Zalo đặt vào nội dung tin, không phải `account_name` (`bot.PjlUweww`). Tên hiển thị có thể chứa dấu cách.
+- Mention là **tên hiển thị** mà nhóm nhìn thấy, ví dụ `Bot icheck`, không phải `account_name` (`bot.PjlUweww`). Tên hiển thị có thể chứa dấu cách. Cả hai tên đều được so khớp.
 - Ảnh và file mang mention trong `caption` chứ không phải `text`. `mentionFilter` kiểm tra cả hai, nên ảnh có mention vẫn khớp.
 
 `CommandHandler` và `update.command` tự bỏ mention: `@Bot icheck /start payload` được hiểu là command `start` với tham số `payload`, vì tên tài khoản và tên hiển thị của bot được so khớp tự động.
+
+Tin nhóm **không có mention thì không tới bot**, nên không filter nào cứu được: đây là quy tắc Zalo áp đặt, không phải SDK.
 
 ## Ví dụ cơ bản
 

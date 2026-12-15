@@ -188,5 +188,21 @@ Các điểm code phải khớp:
 | `date` là mili giây | `Message.date = new Date(date)` — đúng |
 | Thành công trả `error_code: 0` | Chỉ nên coi `ok: false` là lỗi, không phụ thuộc `error_code` khác 0 |
 
+### 9.4 Nhóm: chỉ mention mới được giao (đã thử, không phải suy đoán)
+
+Gửi vào nhóm (bot đang ở trong nhóm, không có webhook, polling thật):
+
+| Tin gửi | Có tới bot? |
+|---|---|
+| `hello` (không tag) | **Không.** Không có update nào xuất hiện trong ~60 giây polling |
+| `@Bot icheck hello` | Có — `text: "@Bot icheck hello"`, `mentioned: true` |
+| `@Bot icheck /start` | Có — và **command `start` parse được** sau khi sửa mention |
+| `@Bot icheck` (chỉ tag, không nội dung) | Có — `text: "@Bot icheck"`, `command: null` |
+
+Kết luận: trong nhóm, `update_id`, `/start` trần, hay gọi tên bot đều **không được Zalo gửi tới**. Đây là giới hạn nền tảng, SDK không thể vượt qua. Cách dùng đúng: `mentionFilter("Bot icheck")` để lọc, và mention được bóc tự động nên `bot.command("start")` vẫn chạy.
+
+Còn mở: chưa thu được payload của tin **reply vào tin bot** (bảng trên chưa có dòng đó), nên chưa biết payload có field quote để phân biệt "reply chính bot" hay không.
+
+
 
 

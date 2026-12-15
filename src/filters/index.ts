@@ -1,3 +1,4 @@
+import type { Message } from "../models/Message";
 import type { Update } from "../models/Update";
 
 export type Filter = ((update: Update) => boolean) & {
@@ -30,17 +31,19 @@ export const filters = {
  * group message to a bot, and one of them is a mention, so this is how you gate
  * group replies.
  *
- * Pass the name as it appears in the group, which is the bot's **display name**
- * (`Bot icheck`), not its `account_name` (`bot.PjlUweww`). A photo or file
- * carries the mention in `caption`, so both fields are checked.
+ * Call it with no argument and the names come from the bot the update was
+ * parsed with (`getMe()` result): its display name and its account name. Pass a
+ * name only for a `Message` that is not bound to a bot, and pass the name as it
+ * appears in the group — the **display name** (`Bot icheck`), which may contain
+ * a space. A photo or file carries the mention in `caption`, so both fields are
+ * checked.
  *
  * ```ts
- * app.addMessage(mentionFilter("MyBot"), handler);
+ * app.addMessage(mentionFilter(), handler);
  * ```
  */
-export function mentionFilter(botName: string): Filter {
-  const escapedName = botName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const mentionPattern = new RegExp(`@${escapedName}(?![\\w.])`, "i");
+export function mentionFilter(botName?: string): Filter {
+  const fixed = botName ? [mentionPatternFor(botName)] : undefined;
 
   return createFilter((update) => {
     const message = update.message;
@@ -48,8 +51,31 @@ export function mentionFilter(botName: string): Filter {
       return false;
     }
 
+    const patterns = fixed ?? botMentionPatterns(message);
     return [message.text, message.caption].some(
-      (value) => typeof value === "string" && mentionPattern.test(value),
+      (value) => typeof value === "string" && patterns.some((pattern) => pattern.test(value)),
     );
   });
+}
+
+const patternCache = new Map<string, RegExp>();
+
+function mentionPatternFor(name: string): RegExp {
+  const cached = patternCache.get(name);
+  if (cached) {
+    return cached;
+  }
+
+  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`@${escapedName}(?![\\w.])`, "i");
+  patternCache.set(name, pattern);
+  return pattern;
+}
+
+function botMentionPatterns(message: Message): RegExp[] {
+  const cachedUser = message.bot?.cachedUser;
+  const names = [cachedUser?.displayName, cachedUser?.accountName].filter(
+    (name): name is string => typeof name === "string" && name.length > 0,
+  );
+  return names.map(mentionPatternFor);
 }

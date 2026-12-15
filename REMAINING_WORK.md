@@ -45,7 +45,7 @@ Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — khô
 | C3 | `updatedAt` string vs number đang bị pin như hiện trạng | Pin sự mâu thuẫn, không pin hợp đồng |
 | C4 | ~~Payload của 10 endpoint chưa xác minh không được khoá~~ **Không còn cần:** cả 13 endpoint đã chứng minh không tồn tại (404), nên `MockRequest` chỉ dùng để kiểm phần boolean-return của code cũ |
 | C5 | Upload chỉ tồn tại ở `FetchRequest` | Transport tự viết (subclass `BaseRequest`) không có multipart — đúng thiết kế nhưng là giới hạn |
-| C6 | **Chưa xác minh tin trong nhóm không tag có tới bot hay không.** Mọi payload nhóm bắt được đều có `@Bot icheck` | Cần người dùng gửi 1 tin thường trong nhóm rồi đọc `node scripts/probe-api.mjs listen 60` |
+| C6 | ~~Chưa xác minh tin trong nhóm không tag có tới bot hay không~~ **Đã xác minh 2026-12: không tới.** Gửi `hello` trần trong nhóm không sinh update nào; chỉ `@Bot icheck …` mới tới | Bằng chứng ở `API_GAP_REPORT.md` §9.4. Đây là giới hạn của Zalo, không phải lỗi SDK |
 | C7 | **Chưa xác minh reply vào tin của bot có field quote hay không.** Payload chưa có trường nào đánh dấu tin được reply | Cần người dùng reply vào tin bot, rồi so payload với tin thường |
 
 ---
