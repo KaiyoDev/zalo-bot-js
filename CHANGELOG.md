@@ -4,7 +4,7 @@ Notable changes to `zalo-bot-js`, newest first. Each entry is written for someon
 who upgrades from the previous release, so it describes what your code or your logs
 can observe. The project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.3.0 — 2026-12-15
 
 ### Added
 

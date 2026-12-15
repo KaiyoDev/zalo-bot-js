@@ -1,6 +1,6 @@
 {
   "name": "zalo-bot-js",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "Zero-dependency TypeScript SDK for the Zalo Bot API — polling, webhook, event listeners, and handler-based routing.",
   "homepage": "https://kaiyodev.github.io/zalo-bot-js/",
   "main": "./dist/index.js",
