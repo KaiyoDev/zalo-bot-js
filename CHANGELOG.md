@@ -29,6 +29,9 @@ can observe. The project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A webhook never ran `getMe()`, so a group message handled through `createWebhookHandler()` had no bot names to match: `update.command` stayed `undefined`, `command()` listeners never fired and `mentionFilter()` with no name dropped every group message. The handler now initializes the bot before the first update, and a failed handshake is reported through `onError` instead of losing the event. Polling was unaffected because its loop already initialized.
+- `mentionFilter()` with no name matched nothing until `getMe()` had run. Without a known name it now accepts any `@mention` rather than silently dropping the message.
+- `setWebHook()` and `setWebhook()` refuse a missing secret at call time, but the type still allows it, so TypeScript written for 0.2.x keeps compiling.
 - A failure reported as HTTP 200 with `ok: false` threw nothing and resolved to `undefined`, so a rate-limited or rejected call looked like a success with an empty result. It now throws.
 - `getUpdates()` without an explicit timeout aborted after 5 seconds; it now waits for the documented 30-second default, plus 5 seconds of slack.
 - A long poll that closes empty (`error_code` 408 on `getUpdates`) was logged as a fault on every idle cycle. It is now an empty result.
@@ -56,7 +59,8 @@ can observe. The project follows [Semantic Versioning](https://semver.org/).
 
 - Error mapping is driven by the `error_code` in the body, not by the HTTP status line: 400 becomes `BadRequest`, 401 `InvalidToken`, 404 `BadRequest`, 408 `TimedOut`, 403 and 503 `NetworkError`, and any other code becomes `ApiError` with `errorCode` set. A `426` flood-control rejection now arrives as `ApiError` with `errorCode: 426`. `Forbidden` is still exported but never thrown: an HTTP 403 is a `NetworkError`, as the API documents it.
 - Endpoints that answer `{ ok: true }` with no result return `true` on success: `sendChatAction`, `deleteWebhook`, `deleteMessage`, `pinMessage`, `unpinMessage`, `banChatMember`, `unbanChatMember`, `promoteChatAdmin`, `demoteChatAdmin`, `setChatKeyboard` and `deleteChatKeyboard`. They used to return `false`, because `Boolean(undefined)` is false even when the call worked.
-- `setWebhook` requires a secret of 8 to 256 characters and throws before sending when it is missing or the wrong length. Both forms work: `setWebhook(url, secretToken, options?)` and `setWebhook(url, { secretToken, ...options })`. `createWebhookHandler()` applies the same rule, and the `setWebHook` alias no longer sends `""` when no secret is given.
+- `setWebhook` requires a secret of 8 to 256 characters and throws before sending when it is missing or the wrong length. Both forms work: `setWebhook(url, secretToken, options?)` and `setWebhook(url, { secretToken, ...options })`. `createWebhookHandler()` applies the same rule, and the `setWebHook` alias no longer sends `""` when no secret is given. The parameter stays optional in the type, so 0.2.x TypeScript compiles; the rejection happens at call time, not at build time.
+- `createWebhookHandler()` calls `bot.initialize()` before the first update, because `getMe()` is what fills in the names that command parsing and `mentionFilter()` use.
 - `drop_pending_updates` is still accepted in the options of `setWebhook` and `deleteWebhook`, but it is never sent: neither endpoint forwards it, so the option has no effect. `deleteWebhook` sends an empty body.
 - `JSON.stringify(message)` no longer includes `bot`. `message.bot` is non-enumerable, so a serialized message cannot carry the token into logs or queue payloads.
 - The `Message` synthesized when a send answers without one keeps `caption`, `file_name`, `file_size`, `sticker_url`, `voice_url` and the returned `message_type` instead of hardcoding `CHAT_MESSAGE`. Its `chat.type` stays `"direct"`, the value 0.2.3 always returned, unless the outgoing call itself carried a `chat_type`.

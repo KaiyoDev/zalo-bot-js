@@ -38,7 +38,11 @@ export interface TransportResponse {
  * `requestWrapper` add JSON decoding, error mapping and retries on top of it.
  */
 export abstract class BaseRequest {
-  /** Default read timeout of the transport, in **seconds**. */
+  /**
+   * Default read timeout of the transport, in **milliseconds**. Note that
+   * `RequestOptions.readTimeout`, which a caller passes per request, is in
+   * seconds and wins over this value.
+   */
   abstract readonly readTimeout?: number;
 
   /** Prepares the transport, once, before the first request. */

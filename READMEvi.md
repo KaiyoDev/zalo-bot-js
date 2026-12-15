@@ -314,9 +314,9 @@ npm run test:bot-api # integration test với API thực
 Script test cần token thật:
 
 ```bash
-node --env-file=.env ./dist/test/check-token.js
-node --env-file=.env ./dist/test/hello-bot.js
-node --env-file=.env ./dist/test/event-debug.js
+node --env-file=.env ./dist-test/test/check-token.js
+node --env-file=.env ./dist-test/test/hello-bot.js
+node --env-file=.env ./dist-test/test/event-debug.js
 ```
 
 ---

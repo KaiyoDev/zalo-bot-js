@@ -1695,6 +1695,58 @@ async function main() {
   webhookServer.closeAllConnections();
   await new Promise<void>((resolve) => webhookServer.close(() => resolve()));
 
+  // A webhook has no polling handshake, so the handler has to run getMe() itself:
+  // the bot's names are what a group mention and the no-argument mentionFilter
+  // are matched against.
+  const groupCommandHits: string[] = [];
+  const groupBot = new Bot("test-token", { request, pollingRequest, logger: quietLogger });
+  groupBot.command("start", (message) => {
+    groupCommandHits.push(message.text ?? "");
+  });
+  let groupMentioned: boolean | undefined;
+  groupBot.onUpdate((update) => {
+    groupMentioned = mentionFilter()(update);
+  });
+
+  const groupServer = createServer(createWebhookHandler(groupBot, { secretToken: "secret-token-123" }));
+  await new Promise<void>((resolve) => groupServer.listen(0, "127.0.0.1", resolve));
+  groupServer.unref();
+  const groupAddress = groupServer.address();
+  const groupPort = typeof groupAddress === "object" && groupAddress ? groupAddress.port : 0;
+  const groupBase = `http://127.0.0.1:${groupPort}`;
+
+  const bareGroupPayload = JSON.stringify({
+    event_name: "message.text.received",
+    message: {
+      message_id: "m-group",
+      date: Date.now(),
+      chat: { id: "zgr-1", chat_type: "GROUP" },
+      text: "@Test Bot /start",
+      from: { id: "u1" },
+    },
+  });
+
+  const groupResponse = await fetch(`${groupBase}/webhook`, {
+    method: "POST",
+    headers: withSecret,
+    body: bareGroupPayload,
+  });
+  await groupResponse.text();
+  if (groupResponse.status !== 200) {
+    throw new Error(`Expected the bare group payload to answer 200, got ${groupResponse.status}`);
+  }
+  if (groupCommandHits.length !== 1) {
+    throw new Error(
+      `Expected the webhook to run the command listener once, got ${JSON.stringify(groupCommandHits)}`,
+    );
+  }
+  if (groupMentioned !== true) {
+    throw new Error(`Expected mentionFilter() to match through the webhook, got ${String(groupMentioned)}`);
+  }
+
+  groupServer.closeAllConnections();
+  await new Promise<void>((resolve) => groupServer.close(() => resolve()));
+
   // Zalo documents that the secret is sent on every call and must be verified,
   // so the handler refuses to be built without one.
   let unverifiedHandlerRejected = false;
@@ -2206,6 +2258,15 @@ async function main() {
   if (groupChat.type !== "GROUP") {
     throw new Error("Expected Chat.type to keep the raw upper-case value for compatibility");
   }
+  // 0.2.x payloads carried `type: "direct"` instead of `chat_type`.
+  if (!Chat.fromApi({ id: "d-2", type: "direct" })!.isDirect) {
+    throw new Error("Expected the legacy type: \"direct\" to count as a direct chat");
+  }
+  // When both fields are present, chat_type wins.
+  const bothTypes = Chat.fromApi({ id: "c-3", chat_type: "GROUP", type: "direct" })!;
+  if (!bothTypes.isGroup || bothTypes.isDirect || bothTypes.type !== "GROUP") {
+    throw new Error("Expected chat_type to win over type when a payload carries both");
+  }
 
   const mentionMessageOf = (text: string) =>
     new Update(
@@ -2290,8 +2351,10 @@ async function main() {
   if (autoMention(groupTextOf("no mention here"))) {
     throw new Error("Expected mentionFilter() not to match a message without a mention");
   }
-  if (autoMention(mentionMessageOf("@Bot icheck hi"))) {
-    throw new Error("Expected mentionFilter() to match nothing for a message with no bot bound");
+  // No getMe() yet means no name to compare, so any mention counts instead of
+  // silently dropping the message.
+  if (!autoMention(mentionMessageOf("@SomeBody hi"))) {
+    throw new Error("Expected mentionFilter() to fall back to any @mention without a bound bot");
   }
 }
 

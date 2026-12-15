@@ -9,7 +9,7 @@ Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — khô
 
 | # | Việc | Vì sao còn tồn | Ảnh hưởng |
 |---|---|---|---|
-| A1 | **Chưa lên version.** `package.json` vẫn `0.2.3`, CHANGELOG đang ở `## Unreleased` | Có thay đổi người dùng cảm nhận được, trong đó có thay đổi **ở mức type**: `setWebhook` bắt buộc secret, 3 endpoint `@deprecated`, map lỗi khác trước. Chọn `0.3.0` hay `1.0.0` là cam kết với người dùng, không phải quyết định kỹ thuật | Người dùng không biết bản nào chứa các sửa này |
+| A1 | ~~**Chưa lên version.**~~ **Đã chốt: 0.3.0.** `package.json` và `package-lock.json` đã lên `0.3.0`, `CHANGELOG.md` chuyển `## Unreleased` thành `## 0.3.0 — 2026-12-15`, PR #3 đang mở vào `main` | Bản minor nên 13 endpoint chỉ `@deprecated`, không xoá | Muốn xoá hẳn thì để dành cho một bản major sau |
 | A2 | ~~**13 endpoint ngoài tài liệu.**~~ **Đã chốt bằng API thật (2026-12): cả 13 trả `error_code: 404` — "sai đường dẫn hoặc tên API không hợp lệ" — nên chúng không tồn tại.** Cả 13 method đã được đánh dấu `@deprecated` trong `src/core/Bot.ts`, giữ lại để code 0.2.x còn compile | Bằng chứng tái lập được: `node scripts/probe-api.mjs endpoints` với token thật | Còn lại là quyết định của A1: lên major thì xoá hẳn, lên minor thì giữ `@deprecated` |
 | A3 | **Số phận docs song ngữ.** `scripts/translate-docs-vi-to-en.mjs` vẫn còn nhưng `translate-google` không có trong devDependencies | Cần chọn: bỏ máy dịch để viết tay, hay thêm dependency. Hiện 37 trang mỗi ngôn ngữ; 10 file `docs/en` còn khớp grep tiếng Việt nhưng chỉ trong code mẫu (`"Xin chào!"`) và dấu câu | `npm run docs:translate:en` là lệnh chết |
 
@@ -68,3 +68,26 @@ Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — khô
 1. **A1** trước, vì nó chốt luôn A2 và B4/B7/B10 — có major thì mới xoá được.
 2. **B9** vì đây là câu hỏi kỹ thuật duy nhất còn treo với Zalo.
 3. **C1, C2** rồi **D1**.
+
+
+---
+
+## E. Vòng review độc lập trên PR #3
+
+Bốn reviewer riêng biệt, không chia sẻ kết luận với nhau, mỗi người tự đọc code và tự chạy kiểm chứng, rồi tự đăng nhận xét lên PR. Kết quả: 3 REQUEST CHANGES, 1 APPROVE kèm lưu ý.
+
+| Vấn đề họ tìm ra | Trạng thái |
+|---|---|
+| **Webhook không gọi `getMe()`** nên `update.command` và `mentionFilter()` không tham số im lặng sai: command không chạy, mention filter trả `false` và lọc mất tin nhóm. Hai reviewer độc lập cùng tìm ra | **Đã sửa**: `createWebhookHandler` gọi `bot.initialize()` trước khi xử lý, lỗi handshake chỉ báo qua `onError` chứ không làm mất event. Có test chạy qua HTTP thật, và test đó đã được kiểm bằng mutation |
+| `mentionFilter()` không tham số trả `false` khi chưa có `cachedUser` | **Đã sửa**: chưa biết tên thì khớp mọi `@mention` thay vì bỏ hết |
+| `setWebHook(url, options)` siết type thành bắt buộc `options.secret_token`, làm code TypeScript 0.2.x không compile | **Đã sửa**: để `options?` và `secret_token?` ở type; thiếu secret vẫn bị chặn lúc chạy như `setWebhook` |
+| `API_GAP_REPORT.md` để nguyên `display_name` thật và `message_id` thật của một người dùng | **Đã sửa**: che hết id và tên |
+| README/READMEvi trỏ `./dist/test/*.js` không tồn tại | **Đã sửa**: `./dist-test/test/*.js`, đã chạy thật để chắc chắn tồn tại |
+| CI chỉ chạy Node 20 dù `engines: >=18`; PR sửa 36 file docs mà CI không build docs; chạy 2 lần mỗi push | **Đã sửa**: matrix 18/20, thêm `docs:build` trên leg Node 20, thêm `concurrency` |
+| `BaseRequest.readTimeout` ghi "seconds" trong khi transport dùng milliseconds | **Đã sửa** chú thích, nêu rõ `RequestOptions.readTimeout` mới là seconds |
+| Ví dụ docs gọi `stripMention(text)` không tên nên trả `"icheck hello there"` | **Đã sửa** ví dụ, thêm ghi chú |
+| `.env.example` thiếu biến webhook và API URL | **Đã sửa**, kèm ghi rõ biến nào SDK đọc và biến nào chỉ script đọc |
+| `WebhookPayload` đổi thành optional hết field (`src/models/Update.ts`) | **Chấp nhận**: payload thật là `{ event_name, message }` nên type bắt buộc `result` sẽ nói sai. Đã ghi trong CHANGELOG; code nào đọc `payload.result.message` phải thêm kiểm tra |
+| `Message.bot` non-enumerable nên `{ ...message }` mất `bot` và `replyText()` ném lỗi | **Chấp nhận**: đây là giá của việc không để token rò vào log. Đã ghi trong CHANGELOG |
+| `allowed_updates` gửi dạng JSON array mà tài liệu Zalo không nhắc | **Chưa kiểm chứng**: chưa thấy tài liệu nào xác nhận; xem mục L7 |
+| Bốn mutation sống trong bộ test: nhánh `"direct"` của `Chat.isDirect`, nội suy `{value}` của `t()`, precedence `chat_type` > `type`, `sleepWithAbort` bỏ abort | **Sửa một phần**: thêm test cho `"direct"` và precedence. Hai cái còn lại vẫn hở |

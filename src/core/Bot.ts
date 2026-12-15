@@ -439,12 +439,17 @@ export class Bot {
     return this.poller.getState();
   }
 
+  /**
+   * The 0.2.x spelling. The parameter stays optional in the type so existing
+   * TypeScript still compiles; a missing secret is rejected at call time by the
+   * same check `setWebhook` uses, which is louder than sending `""`.
+   */
   async setWebHook(
     url: string,
-    options: { secret_token: string; drop_pending_updates?: boolean; requestOptions?: RequestOptions },
+    options?: { secret_token?: string; drop_pending_updates?: boolean; requestOptions?: RequestOptions },
   ): Promise<WebhookResult | undefined> {
     return this.setWebhook(url, {
-      secretToken: options?.secret_token,
+      secretToken: options?.secret_token ?? "",
       dropPendingUpdates: options?.drop_pending_updates,
       requestOptions: options?.requestOptions,
     });

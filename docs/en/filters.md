@@ -23,7 +23,7 @@ The SDK filters are composable functions that can be combined with `and`, `or`, 
 import { mentionFilter, stripMention } from "zalo-bot-js";
 
 app.addMessage(mentionFilter(), async (update) => {
-  const body = stripMention(update.message?.text ?? "");
+  const body = stripMention(update.message?.text ?? "", "Bot icheck");
   await update.message?.replyText(`Received: ${body}`);
 });
 ```
@@ -37,7 +37,9 @@ Two things that trip people up, both visible in real payloads:
 - The mention is the **display name** the group shows, such as `Bot icheck`, not `account_name` (`bot.PjlUweww`). A display name may contain a space. Both names are matched.
 - A photo or file carries the mention in `caption`, not `text`. `mentionFilter` checks both, so a mentioned photo still passes.
 
-`CommandHandler` and `update.command` strip the mention for you: `@Bot icheck /start payload` parses as the command `start` with argument `payload`, because the bot's account name and display name are matched automatically.
+Without a name, `stripMention()` only removes the first `@word`, so a display name that contains a space has to be passed explicitly.
+
+`CommandHandler` and `update.command` strip the mention for you, and `createWebhookHandler()` runs `getMe()` on the first call, so the names are known even without polling: `@Bot icheck /start payload` parses as the command `start` with argument `payload`, because the bot's account name and display name are matched automatically.
 
 A group message with no mention never reaches the bot at all, so no filter can rescue it: that rule is enforced by Zalo, not by this SDK.
 

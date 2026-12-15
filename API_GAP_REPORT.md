@@ -168,10 +168,10 @@ Model khai `updatedAt: string` là sai kiểu. `updatedAtMs` đọc đúng. Khô
   "message": {
     "chat": { "id": "zgr-…", "chat_type": "GROUP" },
     "text": "@Bot icheck /start",
-    "message_id": "20bf0a6ae5c7de9e87d1",
+    "message_id": "<message-id>",
     "date": 1797348844470,
     "message_type": "CHAT_TEXT",
-    "from": { "id": "2492…", "is_bot": false, "display_name": "Đặng Hoàng Ân" }
+    "from": { "id": "<user-id>", "is_bot": false, "display_name": "<display name>" }
   },
   "event_name": "message.text.received"
 }

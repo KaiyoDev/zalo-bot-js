@@ -32,11 +32,12 @@ export const filters = {
  * group replies.
  *
  * Call it with no argument and the names come from the bot the update was
- * parsed with (`getMe()` result): its display name and its account name. Pass a
- * name only for a `Message` that is not bound to a bot, and pass the name as it
- * appears in the group — the **display name** (`Bot icheck`), which may contain
- * a space. A photo or file carries the mention in `caption`, so both fields are
- * checked.
+ * parsed with (`getMe()` result): its display name and its account name. Before
+ * that handshake has run there is no name to compare, so any `@mention` matches
+ * rather than nothing. Pass a name only for a `Message` that is not bound to a
+ * bot, and pass the name as it appears in the group — the **display name**
+ * (`Bot icheck`), which may contain a space. A photo or file carries the mention
+ * in `caption`, so both fields are checked.
  *
  * ```ts
  * app.addMessage(mentionFilter(), handler);
@@ -60,6 +61,9 @@ export function mentionFilter(botName?: string): Filter {
 
 const patternCache = new Map<string, RegExp>();
 
+/** Any `@name` mention, used when the bot's own names are not known yet. */
+const GENERIC_MENTION = /(^|\s)@\S+/;
+
 function mentionPatternFor(name: string): RegExp {
   const cached = patternCache.get(name);
   if (cached) {
@@ -77,5 +81,13 @@ function botMentionPatterns(message: Message): RegExp[] {
   const names = [cachedUser?.displayName, cachedUser?.accountName].filter(
     (name): name is string => typeof name === "string" && name.length > 0,
   );
+
+  if (names.length === 0) {
+    // No `getMe()` yet, so no name to compare against. Matching nothing here
+    // would drop every group message without a word of warning, so any leading
+    // `@mention` counts until the names are known.
+    return [GENERIC_MENTION];
+  }
+
   return names.map(mentionPatternFor);
 }

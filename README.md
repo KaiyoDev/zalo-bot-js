@@ -46,7 +46,7 @@ The SDK reads three variables from `process.env`:
 
 ```bash
 # Run tests with Node 20+ native .env loading
-node --env-file=.env ./dist/test/check-token.js
+node --env-file=.env ./dist-test/test/check-token.js
 ```
 
 ## Quick Start
@@ -308,9 +308,9 @@ npm run test:bot-api # full mock-based API test
 Test scripts that need a real token require `ZALO_BOT_TOKEN` in the environment:
 
 ```bash
-node --env-file=.env ./dist/test/check-token.js
-node --env-file=.env ./dist/test/hello-bot.js
-node --env-file=.env ./dist/test/event-debug.js
+node --env-file=.env ./dist-test/test/check-token.js
+node --env-file=.env ./dist-test/test/hello-bot.js
+node --env-file=.env ./dist-test/test/event-debug.js
 ```
 
 ## Current Scope

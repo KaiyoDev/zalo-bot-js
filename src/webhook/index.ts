@@ -169,6 +169,17 @@ export function createWebhookHandler(bot: Bot, options: WebhookHandlerOptions) {
     }
 
     try {
+      // Command parsing and the no-argument mentionFilter read the bot's own
+      // names, which only `getMe()` fills in. Polling initializes before its
+      // first poll; a webhook has no such moment, so do it here.
+      await bot.initialize();
+    } catch (error) {
+      // A failed handshake must not drop the event: it still dispatches, only
+      // mention parsing loses the cached names.
+      options.onError?.(error, request);
+    }
+
+    try {
       await bot.processUpdate(payload);
     } catch (error) {
       options.onError?.(error, request);
