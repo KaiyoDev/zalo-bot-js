@@ -69,6 +69,8 @@ Information about the conversation:
 | `id` | string | Chat ID |
 | `chat_type` | string | `PRIVATE` or `GROUP` |
 
+`chat_type` arrives in upper case from polling and from webhooks alike, and `Chat.type` keeps it as sent. Compare through `message.chat.isGroup` instead of testing the string yourself.
+
 ### Message content fields
 
 | Field | Type | Description |

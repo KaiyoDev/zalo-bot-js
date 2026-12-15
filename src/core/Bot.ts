@@ -224,46 +224,96 @@ export class Bot {
     return apiWebhook.testWebhook(this.client, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist. Called with a real token,
+   * `editMessageText` answers `error_code: 404`, "wrong path or unknown API",
+   * which surfaces as `BadRequest`. Kept only so existing code keeps compiling.
+   */
   async editMessageText(
     chatId: string, messageId: string, text: string, options?: EditMessageTextOptions,
   ): Promise<Message> {
     return apiMessages.editMessageText(this.client, chatId, messageId, text, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async deleteMessage(chatId: string, messageId: string, options?: DeleteMessageOptions): Promise<boolean> {
     return apiMessages.deleteMessage(this.client, chatId, messageId, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async pinMessage(chatId: string, messageId: string, options?: PinMessageOptions): Promise<boolean> {
     return apiMessages.pinMessage(this.client, chatId, messageId, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async unpinMessage(chatId: string, messageId: string, options?: UnpinMessageOptions): Promise<boolean> {
     return apiMessages.unpinMessage(this.client, chatId, messageId, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async banChatMember(chatId: string, userId: string, options?: BanUserOptions): Promise<boolean> {
     return apiMembers.banChatMember(this.client, chatId, userId, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async unbanChatMember(chatId: string, userId: string, options?: UnbanUserOptions): Promise<boolean> {
     return apiMembers.unbanChatMember(this.client, chatId, userId, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async promoteChatAdmin(chatId: string, userId: string, options?: PromoteAdminOptions): Promise<boolean> {
     return apiMembers.promoteChatAdmin(this.client, chatId, userId, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async demoteChatAdmin(chatId: string, userId: string, options?: DemoteAdminOptions): Promise<boolean> {
     return apiMembers.demoteChatAdmin(this.client, chatId, userId, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async setChatKeyboard(
     chatId: string, keyboard: JsonObject, options?: SetChatKeyboardOptions,
   ): Promise<boolean> {
     return apiKeyboard.setChatKeyboard(this.client, chatId, keyboard, options);
   }
 
+  /**
+   * @deprecated The endpoint does not exist; the live API answers
+   * `error_code: 404`, which surfaces as `BadRequest`. Kept only so existing code
+   * keeps compiling.
+   */
   async deleteChatKeyboard(chatId: string, options?: DeleteChatKeyboardOptions): Promise<boolean> {
     return apiKeyboard.deleteChatKeyboard(this.client, chatId, options);
   }

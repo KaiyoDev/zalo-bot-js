@@ -17,7 +17,7 @@ The SDK filters are composable functions that can be combined with `and`, `or`, 
 
 ## Filtering by mention
 
-`mentionFilter(accountName)` matches when the message mentions the bot. In a group Zalo only sends an event when the bot is mentioned or replied to, so this is how you gate the messages you actually receive.
+`mentionFilter(botName)` matches when the message mentions the bot. In a group Zalo only sends an event when the bot is mentioned or replied to, so this is how you gate the messages you actually receive.
 
 ```ts
 import { mentionFilter, stripMention } from "zalo-bot-js";
@@ -29,6 +29,13 @@ app.addMessage(mentionFilter("MyBot"), async (update) => {
 ```
 
 The name is matched case-insensitively, and `@MyBotExtra` does not count as a mention of `MyBot`.
+
+Two things that trip people up, both visible in real payloads:
+
+- Pass the **display name** the group shows, such as `Bot icheck`. That is what Zalo puts in the text, not `account_name` (`bot.PjlUweww`). A display name may contain a space.
+- A photo or file carries the mention in `caption`, not `text`. `mentionFilter` checks both, so a mentioned photo still passes.
+
+`CommandHandler` and `update.command` strip the mention for you: `@Bot icheck /start payload` parses as the command `start` with argument `payload`, because the bot's account name and display name are matched automatically.
 
 ## Basic example
 

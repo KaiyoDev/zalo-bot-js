@@ -19,6 +19,9 @@ can observe. The project follows [Semantic Versioning](https://semver.org/).
 - `ApiError.errorCode` carries the `error_code` from the response body.
 - `ChatAction.UPLOAD_PHOTO`, and `SetWebhookOptions` is exported so the options form of `setWebhook` is discoverable.
 - `onceText()` and `offCommand()`, so a text listener can fire once and a command listener can be removed by name and callback.
+- `Chat.isGroup` and `Chat.isDirect`. Zalo sends `chat_type` as `GROUP` or `PRIVATE`, so the getters compare without case instead of making you test the raw string. `Chat.type` still holds the value as sent.
+- `mentionFilter()` also inspects `caption`, because a photo or file in a group carries the mention there rather than in `text`.
+- `scripts/probe-api.mjs listen [seconds] [--echo]` long-polls with a terminal offset, prints every update as raw JSON, and can answer each text message so a group test is visible.
 - `adminId` in the bot config, so two bots in one process can have different admins. `ZALO_BOT_ADMIN_ID` remains the fallback and is read once at construction.
 - `ApplicationBuilder.addHandler()`, `addCommand()` and `addMessage()`, so routing can be declared before `build()`, plus `Application.initialize()` and `Application.shutdown()` so a webhook host does not have to reach into `app.bot`.
 - `MessageInit`, `RequestPayload`, `TransportResponse`, `FetchRequestConfig`, `DEFAULT_POLL_TIMEOUT_SECONDS` and `DEFAULT_RETRY_DELAY_MS` are exported, so extending `BaseRequest` no longer needs a deep import.
@@ -32,6 +35,7 @@ can observe. The project follows [Semantic Versioning](https://semver.org/).
 - Webhook and message models read field names the transport never produced, so the parsed value was silently `undefined`: `testWebhook()` returned `undefined`, `WebhookInfo.updatedAt` was empty, `Update.eventName` was missing, `Chat.type` ignored `chat_type`, and a message with a numeric `from.id` lost its sender.
 - Loose strings were read as webhook timestamps: `" "` became epoch 0 and a padded number became the year 123. Only plain digits and a `YYYY-MM-DD` shape are accepted now.
 - In a group, `/start@BotName` kept the mention in the command name, so `command("start")` never fired.
+- In a group, `@Bot icheck /start` never parsed as a command. The mention Zalo sends is the bot's display name, which may contain a space, and it was only matched against `account_name`. The mention is now stripped against both names, longest first, so `command("start")` fires and `message.command` is set.
 - `setWebhook(url, options, moreOptions)` dropped its third argument.
 - `sendPhoto` sent an empty `caption`.
 - A `RetryAfter` waited the exponential backoff instead of the `retry_after` the server asked for.

@@ -33,7 +33,10 @@ export interface WebhookPayload {
 /** One incoming update: the event name plus the message it carried, if any. */
 export class Update {
   constructor(
-    /** `update_id`, used as the next polling offset. */
+    /**
+     * `update_id`, used as the next polling offset when the payload carries one.
+     * The live API does not send it, so polling has nothing to dedupe on.
+     */
     public readonly updateId?: number,
     public readonly message?: Message,
     /** The payload as it arrived. */
@@ -96,10 +99,12 @@ export class Update {
 
   /**
    * The message text parsed as a command. A group mention is stripped using the
-   * cached bot account name, so `@Bot /start` parses as well.
+   * cached bot account name and display name, so `@Bot icheck /start` parses as
+   * well as `@Bot /start`.
    */
   get command(): ParsedCommand | undefined {
-    return parseCommand(this.message?.text, this.message?.bot?.cachedUser?.accountName);
+    const cachedUser = this.message?.bot?.cachedUser;
+    return parseCommand(this.message?.text, cachedUser?.accountName, cachedUser?.displayName);
   }
 
   /**
@@ -156,31 +161,27 @@ function asJsonObject(value: unknown): JsonObject | undefined {
 }
 
 /**
- * Parses `/name args` out of message text, or returns `undefined` when the text
- * holds no command.
- *
- * A leading `@mention` is removed before parsing: matched exactly against
- * `botAccountName` when it is given, and otherwise against any `@word`. Only text
- * that does not already start with `/` is treated as mentioned, so `/start` with
- * `@` in its arguments keeps them. The name comes back as typed, without the
- * slash.
- */
-/**
- * Removes a leading `@name` mention. With an account name the match is exact,
- * otherwise any leading `@word` is removed. Text without a leading mention is
+ * Removes a leading `@name` mention. Every known name is matched exactly,
+ * longest first, so a display name with a space works: Zalo writes the mention
+ * as the name shown in the group, and `@Bot icheck /start` is a real payload.
+ * Any other leading `@word` is removed too. Text without a leading mention is
  * returned trimmed and unchanged.
  */
-export function stripMention(text: string, accountName?: string): string {
+export function stripMention(text: string, ...names: (string | undefined)[]): string {
   const trimmed = text.trim();
   if (!trimmed.startsWith("@")) {
     return trimmed;
   }
 
-  if (accountName) {
-    const escapedName = accountName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const mentionRegex = new RegExp(`^@${escapedName}\\s+`, "i");
+  const known = names
+    .filter((name): name is string => typeof name === "string" && name.length > 0)
+    .sort((left, right) => right.length - left.length);
+
+  for (const name of known) {
+    const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const mentionRegex = new RegExp(`^@${escapedName}(?=\\s|$)`, "i");
     if (mentionRegex.test(trimmed)) {
-      return trimmed.replace(mentionRegex, "");
+      return trimmed.replace(mentionRegex, "").trim();
     }
   }
 
@@ -188,13 +189,25 @@ export function stripMention(text: string, accountName?: string): string {
   return genericMatch ? trimmed.slice(genericMatch[0].length) : trimmed;
 }
 
-export function parseCommand(text: string | undefined, botAccountName?: string): ParsedCommand | undefined {
+/**
+ * Parses `/name args` out of message text, or returns `undefined` when the text
+ * holds no command.
+ *
+ * A leading `@mention` is removed first, matching the bot's account name and
+ * display name, so a group message works whether it is written `@Bot /start` or
+ * `@Bot icheck /start`. The name comes back as typed, without the slash.
+ */
+export function parseCommand(
+  text: string | undefined,
+  botAccountName?: string,
+  botDisplayName?: string,
+): ParsedCommand | undefined {
   if (!text) {
     return undefined;
   }
 
   // Groups deliver "@BotName /start"; the mention is not part of the command.
-  const normalized = stripMention(text, botAccountName);
+  const normalized = stripMention(text, botAccountName, botDisplayName);
 
   if (!normalized.startsWith("/") || normalized.length <= 1) {
     return undefined;

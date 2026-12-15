@@ -6,6 +6,7 @@
 //   ZALO_BOT_TOKEN=xxx node scripts/probe-api.mjs me
 //   ZALO_BOT_TOKEN=xxx node scripts/probe-api.mjs webhook
 //   ZALO_BOT_TOKEN=xxx node scripts/probe-api.mjs poll 10
+//   ZALO_BOT_TOKEN=xxx node scripts/probe-api.mjs listen 60 --echo
 //   ZALO_BOT_TOKEN=xxx node scripts/probe-api.mjs endpoints
 //
 // The token is always redacted. Add --mask-ids to replace chat/user ids too.
@@ -116,6 +117,67 @@ async function probePoll(seconds) {
   console.log("Lặp lại: nếu lần hai trả cùng một sự kiện, tức là cần offset để ack.");
 }
 
+// Long-polls until the time budget runs out, prints every update as raw JSON and
+// acks with the next offset, so the same event is never delivered twice. With
+// --echo the bot answers each text message, which makes a group test visible.
+async function probeListen(seconds, echo) {
+  const total = Number.isFinite(seconds) ? seconds : 60;
+  const deadline = Date.now() + total * 1000;
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  let offset = 0;
+  let received = 0;
+
+  const info = await call("getWebhookInfo");
+  const registeredUrl = info.payload && typeof info.payload === "object" ? info.payload.result?.url : undefined;
+  if (registeredUrl) {
+    console.log(`CẢNH BÁO: bot đang đăng ký webhook (${registeredUrl}).`);
+    console.log("getUpdates sẽ không trả gì cho tới khi bạn gọi deleteWebhook.");
+    console.log("");
+  }
+
+  console.log(`== getUpdates (listen ${total}s, ack bằng offset${echo ? ", echo bật" : ""}) ==`);
+  console.log("Gửi tin cho bot ngay bây giờ. Ctrl-C để dừng sớm.");
+  console.log("");
+
+  while (Date.now() < deadline) {
+    const remaining = Math.max(1, Math.ceil((deadline - Date.now()) / 1000));
+    const startedAt = Date.now();
+    const { payload } = await call("getUpdates", { timeout: Math.min(remaining, 30), offset, limit: 10 });
+
+    // 408 Request timeout is the normal "nothing new" answer, not an error.
+    const raw = payload && typeof payload === "object" && payload.ok !== false ? payload.result : undefined;
+    const updates = Array.isArray(raw) ? raw : raw ? [raw] : [];
+
+    for (const update of updates) {
+      received += 1;
+      console.log(`--- update #${received} ---`);
+      console.log(redact(update));
+      console.log("");
+
+      const id = Number(update.update_id);
+      if (Number.isFinite(id)) {
+        offset = Math.max(offset, id + 1);
+      }
+
+      if (echo && typeof update.message?.text === "string" && update.message?.chat?.id !== undefined) {
+        const sent = await call("sendMessage", {
+          chat_id: update.message.chat.id,
+          text: `echo: ${update.message.text}`,
+        });
+        console.log("-> sendMessage");
+        console.log(redact(sent));
+        console.log("");
+      }
+    }
+
+    if (updates.length === 0 && Date.now() - startedAt < 1000) {
+      await sleep(1000);
+    }
+  }
+
+  console.log(`Hết ${total}s: nhận ${received} update, offset cuối = ${offset}.`);
+}
+
 const undocumented = [
   ["editMessageText", { chat_id: "0", message_id: "0", text: "probe" }],
   ["deleteMessage", { chat_id: "0", message_id: "0" }],
@@ -161,9 +223,14 @@ async function main() {
   if (command === "me") return probeMe();
   if (command === "webhook") return probeWebhook();
   if (command === "poll") return probePoll(Number(process.argv[3]));
+  if (command === "listen") {
+    return probeListen(Number(process.argv[3]), process.argv.includes("--echo"));
+  }
   if (command === "endpoints") return probeEndpoints();
 
-  console.error(`Unknown command "${command}". Use: me | webhook | poll [seconds] | endpoints`);
+  console.error(
+    `Unknown command "${command}". Use: me | webhook | poll [seconds] | listen [seconds] [--echo] | endpoints`,
+  );
   process.exitCode = 1;
 }
 

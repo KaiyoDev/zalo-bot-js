@@ -9,6 +9,21 @@ export class Chat {
   ) {}
 
   /**
+   * True when Zalo reports the chat as a group. Both polling and webhook
+   * payloads send `chat_type` in upper case (`GROUP`, `PRIVATE`), so the
+   * comparison ignores case instead of expecting `"group"`.
+   */
+  get isGroup(): boolean {
+    return normalizeChatType(this.type) === "group";
+  }
+
+  /** True when the chat is a one-to-one chat with the bot. */
+  get isDirect(): boolean {
+    const type = normalizeChatType(this.type);
+    return type === "private" || type === "direct";
+  }
+
+  /**
    * Builds a chat from a payload, or `undefined` when it carries no usable id.
    * `chat_type` wins over `type` when both are present.
    */
@@ -22,7 +37,6 @@ export class Chat {
       return undefined;
     }
 
-    // Webhooks use chat_type, polling payloads use type.
     const type =
       typeof data.chat_type === "string"
         ? data.chat_type
@@ -32,6 +46,10 @@ export class Chat {
 
     return new Chat(id, type, data);
   }
+}
+
+function normalizeChatType(value: string | undefined): string | undefined {
+  return typeof value === "string" ? value.trim().toLowerCase() : undefined;
 }
 
 function readId(value: unknown): string | undefined {

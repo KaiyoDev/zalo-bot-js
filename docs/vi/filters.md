@@ -17,7 +17,7 @@ Các filter trong SDK là các hàm có thể kết hợp với nhau bằng `and
 
 ## Lọc theo mention
 
-`mentionFilter(accountName)` khớp khi tin nhắn có nhắc tới bot. Trong nhóm, Zalo chỉ gửi sự kiện khi bot được mention hoặc bị reply, nên đây là cách chặn đúng các tin bạn cần xử lý.
+`mentionFilter(botName)` khớp khi tin nhắn có nhắc tới bot. Trong nhóm, Zalo chỉ gửi sự kiện khi bot được mention hoặc bị reply, nên đây là cách chặn đúng các tin bạn cần xử lý.
 
 ```ts
 import { mentionFilter, stripMention } from "zalo-bot-js";
@@ -29,6 +29,13 @@ app.addMessage(mentionFilter("MyBot"), async (update) => {
 ```
 
 So sánh tên không phân biệt hoa/thường, và `@MyBotExtra` không bị coi là mention của `MyBot`.
+
+Hai chỗ dễ sai, đều thấy được từ payload thật:
+
+- Truyền **tên hiển thị** mà nhóm nhìn thấy, ví dụ `Bot icheck`. Đó là thứ Zalo đặt vào nội dung tin, không phải `account_name` (`bot.PjlUweww`). Tên hiển thị có thể chứa dấu cách.
+- Ảnh và file mang mention trong `caption` chứ không phải `text`. `mentionFilter` kiểm tra cả hai, nên ảnh có mention vẫn khớp.
+
+`CommandHandler` và `update.command` tự bỏ mention: `@Bot icheck /start payload` được hiểu là command `start` với tham số `payload`, vì tên tài khoản và tên hiển thị của bot được so khớp tự động.
 
 ## Ví dụ cơ bản
 

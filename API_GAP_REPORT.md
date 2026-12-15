@@ -50,8 +50,8 @@ Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = v�
 | L4 | Gửi đồng thời `parse_mode` + `text_styles`; doc nói `parse_mode` thắng và hai thứ không kết hợp được | 593 | `src/core/Bot.ts:238-239` | Nếu có `parse_mode` thì bỏ `text_styles` |
 | L5 | `SendPhotoOptions`/`SendStickerOptions` thừa `parse_mode`/`text_styles` nhưng không forward | 762-764, 827-828 | `src/core/options.ts:56-58` | Tách interface riêng |
 | L6 | `sendPhotos` tự chèn tiền tố `[i/n]` vào caption | not in doc | `src/core/Bot.ts:297-321` | Ghi rõ là tiện ích, hoặc bỏ tiền tố |
-| L7 | `offset`/`limit`/`allowed_updates` không có trong doc; `offset` lại dựa vào `update_id` cũng không có trong doc (0 lần xuất hiện) → logic khử trùng lặp không bao giờ chạy | 255-257 | `src/core/Bot.ts:213-221`, `:649-651`, `src/models/Update.ts:24` | Client Python cũng gửi 3 param này; cần chốt với Zalo. Nếu `update_id` không tồn tại thì bỏ offset để không tạo an toàn giả |
-| L8 | 13 endpoint code gọi mà doc không nhắc: `editMessageText`, `deleteMessage`, `pinMessage`, `unpinMessage`, `banChatMember`, `unbanChatMember`, `promoteChatAdmin`, `demoteChatAdmin`, `setChatKeyboard`, `deleteChatKeyboard`, `uploadFile`, `getFileInfo`, `getFileDownloadUrl` | not in doc | `src/core/Bot.ts` | Không kết luận đúng/sai — nhưng **chưa có nguồn xác nhận nào**, đừng quảng cáo là đã kiểm chứng |
+| L7 | `offset`/`limit`/`allowed_updates` không có trong doc; `offset` lại dựa vào `update_id` cũng không có trong doc (0 lần xuất hiện) → logic khử trùng lặp không bao giờ chạy | 255-257 | `src/core/Bot.ts:213-221`, `:649-651`, `src/models/Update.ts:24` | **Đã xác minh bằng API thật: payload không có `update_id`.** Giữ `offset` (client Python cũng gửi) nhưng đã ghi rõ trong code và docs là không có gì để ack |
+| L8 | 13 endpoint code gọi mà doc không nhắc: `editMessageText`, `deleteMessage`, `pinMessage`, `unpinMessage`, `banChatMember`, `unbanChatMember`, `promoteChatAdmin`, `demoteChatAdmin`, `setChatKeyboard`, `deleteChatKeyboard`, `uploadFile`, `getFileInfo`, `getFileDownloadUrl` | not in doc | `src/core/Bot.ts` | **Đã xác minh: cả 13 endpoint trả `error_code: 404` = "sai đường dẫn hoặc tên API không hợp lệ" → không tồn tại.** Cả 13 method đã đánh dấu `@deprecated`, giữ lại để code cũ còn compile |
 | L9 | `deleteWebhook` trả `boolean`, mất `url`/`updated_at` mà sample response có | 456 (True) vs 487-493 (object) | `src/core/Bot.ts:364-365` | Doc tự mâu thuẫn; trả object vẫn truthy sẽ dung hoà cả hai |
 | L10 | Text lỗi trỏ `https://bot.zapps.vn/docs/create-bot/` | Doc dùng `bot.zapps.me` | `src/i18n/messages.ts:43, 66` | Đổi domain |
 
@@ -130,5 +130,63 @@ Ký hiệu mức: **S** = nghiêm trọng (hỏng hoặc trả sai), **M** = v�
 **Đã sửa (đợt 1)** — commit `8034159`: S3, S4, M1, M3, M5, S2, M12.
 **Đã sửa (đợt 2)** — commit `2bef4df`: M8, M9 (qua `onUpdate`), M7, M10, M11, M2, L4, L10.
 **Đã sửa (đợt 3)** — commit `55f7649`: M13 (upload multipart) + trang docs `sendFile` vi/en (trước đó **không có trang nào** cho API này) và bổ sung dạng upload cho `sendPhoto`/`sendVoice`.
+
+---
+
+## 9. Xác minh bằng API thật (token thật, 2026-12)
+
+Chạy `scripts/probe-api.mjs` với bot thật, và một phiên `listen` bắt payload thô từ nhóm. Đây là các điểm **không còn suy đoán**.
+
+### 9.1 Mười ba endpoint ngoài tài liệu: không tồn tại
+
+Mỗi endpoint gọi với `chat_id: "0"` để không tạo/sửa/khoá gì. Cả 13 đều trả `error_code: 404` — theo tài liệu Zalo, 404 nghĩa là "sai đường dẫn hoặc tên API không hợp lệ":
+
+```
+editMessageText     404     deleteMessage       404
+pinMessage          404     unpinMessage        404
+banChatMember       404     unbanChatMember     404
+promoteChatAdmin    404     demoteChatAdmin     404
+setChatKeyboard     404     deleteChatKeyboard  404
+uploadFile          404     getFileInfo         404
+getFileDownloadUrl  404
+```
+
+Kết luận: chưa bao giờ chạy được. Giữ lại method để code 0.2.x còn compile, đánh dấu `@deprecated` cả 13.
+
+### 9.2 `getWebhookInfo`: `updated_at` là number
+
+```json
+{ "ok": true, "result": { "url": "", "updated_at": 1788973053943 }, "error_code": 0 }
+```
+
+Model khai `updatedAt: string` là sai kiểu. `updatedAtMs` đọc đúng. Không đổi kiểu `updatedAt` vì đó là breaking change; đã ghi rõ trong docs.
+
+### 9.3 Payload thật khi polling
+
+```json
+{
+  "message": {
+    "chat": { "id": "zgr-…", "chat_type": "GROUP" },
+    "text": "@Bot icheck /start",
+    "message_id": "20bf0a6ae5c7de9e87d1",
+    "date": 1797348844470,
+    "message_type": "CHAT_TEXT",
+    "from": { "id": "2492…", "is_bot": false, "display_name": "Đặng Hoàng Ân" }
+  },
+  "event_name": "message.text.received"
+}
+```
+
+Các điểm code phải khớp:
+
+| Quan sát | Hệ quả |
+|---|---|
+| Không có `update_id` ở bất kỳ update nào | `offset`/khử trùng lặp không bao giờ chạy. SDK vẫn kiểm tra trước khi cộng, docs đã ghi rõ |
+| `chat_type` là `GROUP`/`PRIVATE` chữ hoa, cả khi polling | `Chat.isGroup`/`isDirect` so không phân biệt hoa thường; comment cũ "polling dùng `type`" là sai |
+| Mention là **tên hiển thị**, có dấu cách: `@Bot icheck /start` | Trước đây `bot.command("start")` không bao giờ chạy trong nhóm. Nay bỏ mention theo cả `account_name` và `display_name`, khớp tên dài trước |
+| Ảnh trong nhóm: `message_type: "CHAT_PHOTO"`, mention nằm trong `caption`, `event_name: "message.image.received"` | `mentionFilter` phải đọc cả `caption`; `filters.TEXT` vẫn chỉ đúng với `text` |
+| `date` là mili giây | `Message.date = new Date(date)` — đúng |
+| Thành công trả `error_code: 0` | Chỉ nên coi `ok: false` là lỗi, không phụ thuộc `error_code` khác 0 |
+
 
 

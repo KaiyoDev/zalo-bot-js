@@ -10,7 +10,7 @@ Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — khô
 | # | Việc | Vì sao còn tồn | Ảnh hưởng |
 |---|---|---|---|
 | A1 | **Chưa lên version.** `package.json` vẫn `0.2.3`, CHANGELOG đang ở `## Unreleased` | Có thay đổi người dùng cảm nhận được, trong đó có thay đổi **ở mức type**: `setWebhook` bắt buộc secret, 3 endpoint `@deprecated`, map lỗi khác trước. Chọn `0.3.0` hay `1.0.0` là cam kết với người dùng, không phải quyết định kỹ thuật | Người dùng không biết bản nào chứa các sửa này |
-| A2 | **13 endpoint ngoài tài liệu.** 3 cái đã `@deprecated` (`src/api/files.ts`); 10 cái còn lại chưa đánh dấu: `editMessageText`, `deleteMessage`, `pinMessage`, `unpinMessage`, `banChatMember`, `unbanChatMember`, `promoteChatAdmin`, `demoteChatAdmin`, `setChatKeyboard`, `deleteChatKeyboard` | Tài liệu Zalo chính thức và client Python của chủ API đều chỉ có đúng **12 endpoint**, không có cái nào trong 13 cái này. Nhưng chúng có thể tồn tại mà chưa được document, nên xoá là breaking | README đã tách nhóm "thử nghiệm"; source chưa đánh dấu 10 cái kia |
+| A2 | ~~**13 endpoint ngoài tài liệu.**~~ **Đã chốt bằng API thật (2026-12): cả 13 trả `error_code: 404` — "sai đường dẫn hoặc tên API không hợp lệ" — nên chúng không tồn tại.** Cả 13 method đã được đánh dấu `@deprecated` trong `src/core/Bot.ts`, giữ lại để code 0.2.x còn compile | Bằng chứng tái lập được: `node scripts/probe-api.mjs endpoints` với token thật | Còn lại là quyết định của A1: lên major thì xoá hẳn, lên minor thì giữ `@deprecated` |
 | A3 | **Số phận docs song ngữ.** `scripts/translate-docs-vi-to-en.mjs` vẫn còn nhưng `translate-google` không có trong devDependencies | Cần chọn: bỏ máy dịch để viết tay, hay thêm dependency. Hiện 37 trang mỗi ngôn ngữ; 10 file `docs/en` còn khớp grep tiếng Việt nhưng chỉ trong code mẫu (`"Xin chào!"`) và dấu câu | `npm run docs:translate:en` là lệnh chết |
 
 ---
@@ -43,8 +43,10 @@ Mỗi mục dưới đây là thứ **cố ý** chưa làm, kèm lý do — khô
 | C1 | Chưa test trên **Node 18** thật | `engines: >=18` nhưng CI chạy Node 20, máy phát triển Node 24 |
 | C2 | i18n chỉ kiểm "hai lần gọi khác nhau" | Không kiểm nội dung từng khoá; xoá nửa bảng dịch vẫn xanh |
 | C3 | `updatedAt` string vs number đang bị pin như hiện trạng | Pin sự mâu thuẫn, không pin hợp đồng |
-| C4 | Payload của 10 endpoint chưa xác minh không được khoá | `MockRequest` bỏ qua `data`, nên test chỉ chứng minh "mock trả gì thì nhận nấy" |
+| C4 | ~~Payload của 10 endpoint chưa xác minh không được khoá~~ **Không còn cần:** cả 13 endpoint đã chứng minh không tồn tại (404), nên `MockRequest` chỉ dùng để kiểm phần boolean-return của code cũ |
 | C5 | Upload chỉ tồn tại ở `FetchRequest` | Transport tự viết (subclass `BaseRequest`) không có multipart — đúng thiết kế nhưng là giới hạn |
+| C6 | **Chưa xác minh tin trong nhóm không tag có tới bot hay không.** Mọi payload nhóm bắt được đều có `@Bot icheck` | Cần người dùng gửi 1 tin thường trong nhóm rồi đọc `node scripts/probe-api.mjs listen 60` |
+| C7 | **Chưa xác minh reply vào tin của bot có field quote hay không.** Payload chưa có trường nào đánh dấu tin được reply | Cần người dùng reply vào tin bot, rồi so payload với tin thường |
 
 ---
 

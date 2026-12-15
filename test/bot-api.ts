@@ -35,6 +35,7 @@ import {
   type EventMetadata,
 } from "../src";
 import type { JsonObject, RequestOptions } from "../src/types";
+import { parseCommand } from "../src/models/Update";
 import { BaseRequest, type RequestPayload } from "../src/request/BaseRequest";
 import { RetryAfter, ZaloError } from "../src/errors";
 
@@ -2118,6 +2119,58 @@ async function main() {
     }
   }
 
+  // Real group payload: "@Bot icheck /start". The mention is the display name,
+  // which contains a space, so it only strips when the name is known.
+  const spacedMentionCases: Array<[string, string]> = [
+    ["@Bot icheck /start", "/start"],
+    ["@Bot icheck hello there", "hello there"],
+    ["@Bot icheck", ""],
+    ["@bot ICHEck /help me", "/help me"],
+  ];
+  for (const [input, expected] of spacedMentionCases) {
+    const actual = stripMention(input, "bot.PjlUweww", "Bot icheck");
+    if (actual !== expected) {
+      throw new Error(
+        `stripMention(${JSON.stringify(input)}, accountName, displayName) = ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`,
+      );
+    }
+  }
+
+  // Longest name wins, so "@Bot icheck" is not reduced to "icheck" by "@Bot".
+  if (stripMention("@Bot icheck hi", "Bot", "Bot icheck") !== "hi") {
+    throw new Error("Expected stripMention to match the longest known name first");
+  }
+
+  if (stripMention("@Bot icheck /start") !== "icheck /start") {
+    throw new Error("Expected stripMention to fall back to a single @word without any known name");
+  }
+
+  const spacedCommand = parseCommand("@Bot icheck /start payload", "bot.PjlUweww", "Bot icheck");
+  if (!spacedCommand || spacedCommand.name !== "start" || spacedCommand.argsRaw !== "payload") {
+    throw new Error(`Expected a group command to parse, got ${JSON.stringify(spacedCommand)}`);
+  }
+
+  if (parseCommand("@Bot icheck", "bot.PjlUweww", "Bot icheck") !== undefined) {
+    throw new Error("Expected a mention without a command to parse as undefined");
+  }
+
+  // chat_type arrives upper case from both transports.
+  const groupChat = Chat.fromApi({ id: "g-1", chat_type: "GROUP" })!;
+  const directChat = Chat.fromApi({ id: "d-1", chat_type: "PRIVATE" })!;
+  const unknownChat = Chat.fromApi({ id: "u-1" })!;
+  if (!groupChat.isGroup || groupChat.isDirect) {
+    throw new Error("Expected chat_type GROUP to be a group and not direct");
+  }
+  if (!directChat.isDirect || directChat.isGroup) {
+    throw new Error("Expected chat_type PRIVATE to be direct and not a group");
+  }
+  if (unknownChat.isGroup || unknownChat.isDirect) {
+    throw new Error("Expected a chat with no chat_type to be neither group nor direct");
+  }
+  if (groupChat.type !== "GROUP") {
+    throw new Error("Expected Chat.type to keep the raw upper-case value for compatibility");
+  }
+
   const mentionMessageOf = (text: string) =>
     new Update(
       undefined,
@@ -2144,6 +2197,26 @@ async function main() {
   }
   if (!mentionFilter("MyBot").and(filters.TEXT)(mentionMessageOf("@MyBot hi"))) {
     throw new Error("Expected mentionFilter to compose with other filters");
+  }
+
+  // A group photo carries the mention in caption, not text.
+  const captionMention = new Update(
+    undefined,
+    Message.fromApi({
+      message_id: "m-caption",
+      date: Date.now(),
+      chat: { id: "chat-group", chat_type: "GROUP" },
+      message_type: "CHAT_PHOTO",
+      photo_url: "https://photo.example/1.jpg",
+      caption: "@MyBot look at this",
+      from: { id: "u1" },
+    }),
+  );
+  if (!mentionFilter("MyBot")(captionMention)) {
+    throw new Error("Expected mentionFilter to match a mention inside caption");
+  }
+  if (filters.TEXT(captionMention)) {
+    throw new Error("Expected filters.TEXT to stay false for a photo, so handlers keep distinct events");
   }
 }
 

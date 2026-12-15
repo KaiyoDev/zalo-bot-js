@@ -69,6 +69,8 @@ Thông tin cuộc trò chuyện:
 | `id` | string | ID chat |
 | `chat_type` | string | `PRIVATE` hoặc `GROUP` |
 
+`chat_type` luôn ở dạng chữ hoa, cả khi polling và khi webhook, và `Chat.type` giữ nguyên như Zalo gửi. Hãy so sánh qua `message.chat.isGroup` thay vì tự so chuỗi.
+
 ### Các trường nội dung tin nhắn
 
 | Trường | Kiểu | Mô tả |

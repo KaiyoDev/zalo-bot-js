@@ -30,16 +30,26 @@ export const filters = {
  * group message to a bot, and one of them is a mention, so this is how you gate
  * group replies.
  *
+ * Pass the name as it appears in the group, which is the bot's **display name**
+ * (`Bot icheck`), not its `account_name` (`bot.PjlUweww`). A photo or file
+ * carries the mention in `caption`, so both fields are checked.
+ *
  * ```ts
  * app.addMessage(mentionFilter("MyBot"), handler);
  * ```
  */
-export function mentionFilter(accountName: string): Filter {
-  const escapedName = accountName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function mentionFilter(botName: string): Filter {
+  const escapedName = botName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const mentionPattern = new RegExp(`@${escapedName}(?![\\w.])`, "i");
 
   return createFilter((update) => {
-    const text = update.message?.text;
-    return typeof text === "string" && mentionPattern.test(text);
+    const message = update.message;
+    if (!message) {
+      return false;
+    }
+
+    return [message.text, message.caption].some(
+      (value) => typeof value === "string" && mentionPattern.test(value),
+    );
   });
 }
